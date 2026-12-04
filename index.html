@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Süper Lig Tahmin Ligi | 6'lı İddia & Tatlı Ceza Sistemi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            pitch: {
+              950: '#070b14',
+              900: '#0d1322',
+              800: '#151e32',
+              700: '#1f2b47',
+            },
+            turf: {
+              400: '#2dd4bf',
+              500: '#10b981',
+              600: '#059669',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #070b14;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Özel kaydırma çubuğu */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1322;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1f2b47;
+      border-radius: 9999px;
+    }
+    .glass-card {
+      background: rgba(21, 30, 50, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .pick-btn {
+      transition: all 0.16s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .pick-btn:active:not(:disabled) {
+      transform: scale(0.94);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-gradient-to-b from-pitch-950 via-pitch-900 to-pitch-950 selection:bg-emerald-500 selection:text-white">
+
+  <!-- Üst Bilgi ve Durum Çubuğu -->
+  <header class="sticky top-0 z-30 glass-card border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <!-- Futbol Topu SVG İkonu -->
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polygon points="12 7 16.5 10.5 14.8 16 9.2 16 7.5 10.5 12 7"></polygon>
+            <line x1="12" y1="2" x2="12" y2="7"></line>
+            <line x1="21.5" y1="9" x2="16.5" y2="10.5"></line>
+            <line x1="18" y1="20" x2="14.8" y2="16"></line>
+            <line x1="6" y1="20" x2="9.2" y2="16"></line>
+            <line x1="2.5" y1="9" x2="7.5" y2="10.5"></line>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">
+            SÜPER LİG <span class="text-emerald-400">TAHMİN</span>
+          </h1>
+          <p id="headerWeekLabel" class="text-xs text-slate-400 font-medium">Yükleniyor...</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Aktif Kullanıcı Rozeti -->
+        <button id="switchUserBtn" onclick="openUserModal()" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl bg-pitch-800 hover:bg-pitch-700 border border-slate-700/80 text-xs font-semibold text-slate-200 transition">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="currentUserBadgeName">Oyuncu</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4"></path>
+          </svg>
+        </button>
+
+        <!-- Yönetici (Admin) Butonu -->
+        <button onclick="openAdminModal()" class="p-2.5 rounded-xl bg-pitch-800 hover:bg-pitch-700 border border-slate-700/80 text-slate-300 hover:text-emerald-400 transition" title="Yönetici Ayarları">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bildirim / Toast Mesaj Alanı -->
+  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- Ana İçerik Alanı -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-5 space-y-6">
+
+    <!-- Yükleniyor Ekranı -->
+    <div id="loadingScreen" class="py-20 flex flex-col items-center justify-center text-center space-y-4">
+      <div class="w-12 h-12 border-4 border-emerald-500/30 border-t-emerald-400 rounded-full animate-spin"></div>
+      <p class="text-slate-300 font-medium">Canlı lig verileri senkronize ediliyor...</p>
+    </div>
+
+    <!-- Oyuncu Seçim Ekranı (Giriş Yapılmadıysa Görünür) -->
+    <section id="loginSection" class="hidden space-y-5">
+      <div class="glass-card rounded-2xl p-6 text-center space-y-2 border border-emerald-500/20">
+        <span class="inline-block px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-bold tracking-wider uppercase">
+          6 Kişilik Özel Lig
+        </span>
+        <h2 class="text-2xl font-extrabold text-white">Kim Oynuyor?</h2>
+        <p class="text-sm text-slate-400 max-w-md mx-auto">
+          Tahminlerini girmek veya sonuçları görmek için ismini seç ve 4 haneli kişisel PIN kodunu gir.
+        </p>
+      </div>
+
+      <!-- 6 Oyuncu Kartları Grid -->
+      <div id="playerGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <!-- JS ile doldurulacak -->
+      </div>
+
+      <!-- PIN Giriş Kutusu -->
+      <div id="pinPromptBox" class="hidden glass-card rounded-2xl p-5 border border-emerald-500/40 space-y-4 transition-all">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-xs text-slate-400">Seçilen Oyuncu</p>
+            <h3 id="selectedLoginPlayerName" class="text-lg font-bold text-emerald-400">Ahmet</h3>
+          </div>
+          <button onclick="cancelPinPrompt()" class="text-xs text-slate-400 hover:text-white px-2.5 py-1.5 rounded-lg bg-slate-800">
+            İptal
+          </button>
+        </div>
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider">4 Haneli PIN Kodun</label>
+          <div class="flex gap-2">
+            <input id="loginPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••"
+              class="flex-1 bg-pitch-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-4 py-3 text-center text-xl font-bold tracking-[0.5em] text-white outline-none" />
+            <button onclick="verifyPlayerLogin()" class="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-sm shadow-lg shadow-emerald-500/20 transition">
+              Giriş Yap
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500">İlk kurulumda varsayılan PIN kodları yönetici panelinden görüntülenebilir.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Aktif Oyun Ekranı (Giriş Yapıldıktan Sonra Görünür) -->
+    <div id="dashboardSection" class="hidden space-y-6">
+
+      <!-- Durum Özeti & Katılım Çubuğu -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <span id="weekTitleDisplay" class="text-lg font-extrabold text-white">15. Hafta Maçları</span>
+            <span id="userLockStatusBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              Tahmin Bekleniyor
+            </span>
+          </div>
+          <p id="participationSummary" class="text-xs text-slate-400">6 oyuncudan 0 tanesi tahminini kilitledi.</p>
+        </div>
+
+        <!-- Oyuncu Katılım Noktaları -->
+        <div id="playerStatusPills" class="flex flex-wrap gap-1.5">
+          <!-- JS ile doldurulacak -->
+        </div>
+      </div>
+
+      <!-- Sekmeler: 1. Tahminlerim | 2. Grup Tahminleri & Ceza Tablosu -->
+      <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-pitch-800/90 border border-slate-800">
+        <button id="tabMyPicksBtn" onclick="switchTab('myPicks')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-md">
+          <span>Tahminlerim</span>
+          <span id="myPicksCounterBadge" class="px-1.5 py-0.5 rounded-md text-[10px] bg-slate-950/20 font-extrabold">0/0</span>
+        </button>
+        <button id="tabGroupBtn" onclick="switchTab('group')" class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-300 hover:text-white">
+          <span>Grup & Tatlı Tablosu</span>
+          <span id="groupLockIcon" class="text-xs">🔒</span>
+        </button>
+      </div>
+
+      <!-- SEKME 1: KULLANICININ KENDİ TAHMİNLERİ -->
+      <section id="myPicksTab" class="space-y-4">
+        <!-- Kilitli Uyarı Bannerı (Tahmin gönderildiyse görünür) -->
+        <div id="lockedInfoBanner" class="hidden rounded-2xl p-4 bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+            </svg>
+          </div>
+          <div class="space-y-1">
+            <h4 class="text-sm font-bold text-emerald-300">Tahminlerin Kilitlendi ve Kaydedildi!</h4>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              Kurallar gereği tahminlerin artık değiştirilemez. Artık <button onclick="switchTab('group')" class="underline font-bold text-emerald-400">Grup & Tatlı Tablosu</button> sekmesinden diğer arkadaşlarının tahminlerini inceleyebilirsin.
+            </p>
+          </div>
+        </div>
+
+        <!-- Maç Listesi -->
+        <div id="matchesListContainer" class="space-y-3">
+          <!-- JS ile doldurulacak -->
+        </div>
+
+        <!-- Tahminleri Kilitle ve Gönder Butonu (Sadece kilitli değilse görünür) -->
+        <div id="submitPicksWrapper" class="pt-2 pb-6">
+          <button id="lockAndSubmitBtn" onclick="openConfirmLockModal()" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-base shadow-xl shadow-emerald-500/20 transition flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+            </svg>
+            <span>Tahminleri Kilitle ve Gönder</span>
+          </button>
+          <p class="text-center text-[11px] text-slate-400 mt-2">
+            Dikkat: Gönderdikten sonra tahminlerin kilitlenir ve hiçbir şekilde değiştirilemez.
+          </p>
+        </div>
+      </section>
+
+      <!-- SEKME 2: GRUP TAHMİNLERİ & TATLI/YEMEK BORÇLUSU TABLOSU -->
+      <section id="groupTab" class="hidden space-y-5">
+
+        <!-- Kural Engeli Ekranı (Kullanıcı henüz kendi tahminini kilitlemediyse görünür) -->
+        <div id="secretWallBox" class="glass-card rounded-2xl p-8 text-center space-y-4 border border-amber-500/30">
+          <div class="w-16 h-16 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center mx-auto border border-amber-500/30">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>
+            </svg>
+          </div>
+          <div class="space-y-2 max-w-md mx-auto">
+            <h3 class="text-lg font-extrabold text-white">Diğer Tahminler Gizli!</h3>
+            <p class="text-sm text-slate-300 leading-relaxed">
+              Diğer oyuncuların tahminlerini görmek için önce <span class="text-emerald-400 font-bold">kendi tahminlerini gönderip kilitlemelisin</span>.
+            </p>
+          </div>
+          <button onclick="switchTab('myPicks')" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">
+            Tahminlerimi Yapmaya Git
+          </button>
+        </div>
+
+        <!-- Açık Grup Görünümü (Kullanıcı kendi tahminini kilitlediyse görünür) -->
+        <div id="revealedGroupContent" class="hidden space-y-5">
+
+          <!-- Tatlı / Yemek Borçlusu & Puan Durumu Kartı -->
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4 border border-slate-700/80">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-extrabold text-white">Canlı Puan & Tatlı Ceza Tablosu</h3>
+                <p id="settledCountText" class="text-xs text-slate-400">0 maç sonuçlandı (En çok yanlış yapan ısmarlar!)</p>
+              </div>
+              <span class="text-2xl">🍰</span>
+            </div>
+
+            <div id="leaderboardContainer" class="space-y-2">
+              <!-- JS ile doldurulacak -->
+            </div>
+          </div>
+
+          <!-- Karşılaştırmalı Tahmin Matrisi Tablosu -->
+          <div class="glass-card rounded-2xl overflow-hidden border border-slate-700/80">
+            <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-white uppercase tracking-wider">Tüm Oyuncuların Tahminleri</h3>
+              <span class="text-[11px] text-slate-400">Sağa kaydırabilirsin →</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr id="matrixTableHead" class="bg-pitch-950/90 text-[11px] font-bold text-slate-300 uppercase border-b border-slate-800">
+                    <!-- JS ile doldurulacak -->
+                  </tr>
+                </thead>
+                <tbody id="matrixTableBody" class="divide-y divide-slate-800/80 text-xs">
+                  <!-- JS ile doldurulacak -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- ONAY MODALI (Tahminleri Kilitleme Onayı - alert/confirm yerine özel modal) -->
+  <div id="confirmLockModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-2xl max-w-sm w-full p-6 space-y-4 border border-emerald-500/30 shadow-2xl">
+      <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mx-auto">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+        </svg>
+      </div>
+      <div class="text-center space-y-1.5">
+        <h3 class="text-lg font-extrabold text-white">Tahminler Kilitlensin mi?</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Onayladığında seçimlerin kalıcı olarak kaydedilecek ve <strong>bir daha değiştirilemeyecek</strong>. Diğer oyuncuların tahminleri anında açılacak.
+        </p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-2">
+        <button onclick="closeConfirmLockModal()" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition">
+          Vazgeç, Kontrol Et
+        </button>
+        <button id="finalConfirmLockBtn" onclick="submitAndLockPredictions()" class="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition">
+          Evet, Kilitle!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- YÖNETİCİ (ADMIN) MODALI -->
+  <div id="adminModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+    <div class="glass-card rounded-2xl max-w-xl w-full p-5 sm:p-6 space-y-5 border border-slate-700 my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <h3 class="text-base sm:text-lg font-extrabold text-white">Yönetici (Admin) Kontrol Paneli</h3>
+        </div>
+        <button onclick="closeAdminModal()" class="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Admin PIN Doğrulama Ekranı -->
+      <div id="adminPinGate" class="space-y-4 py-4">
+        <p class="text-xs text-slate-300 text-center">
+          Maçları düzenlemek, sonuç girmek veya oyuncu PIN kodlarını yönetmek için Yönetici PIN kodunu girin (Varsayılan: <span class="font-mono text-emerald-400 font-bold">0000</span>).
+        </p>
+        <div class="max-w-xs mx-auto flex gap-2">
+          <input id="adminPinInput" type="password" inputmode="numeric" maxlength="6" placeholder="0000"
+            class="flex-1 bg-pitch-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-4 py-3 text-center text-lg font-bold tracking-[0.4em] text-white outline-none" />
+          <button onclick="verifyAdminPin()" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
+            Aç
+          </button>
+        </div>
+      </div>
+
+      <!-- Admin İçerik Alanı (PIN Doğrulandıktan Sonra Açılır) -->
+      <div id="adminContent" class="hidden space-y-6">
+
+        <!-- Admin Alt Sekmeleri -->
+        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-pitch-950 border border-slate-800 text-xs font-bold">
+          <button id="admTabResults" onclick="switchAdminTab('results')" class="py-2 rounded-lg bg-emerald-500 text-slate-950">Maç Sonuçları</button>
+          <button id="admTabMatches" onclick="switchAdminTab('matches')" class="py-2 rounded-lg text-slate-400 hover:text-white">Hafta & Maçlar</button>
+          <button id="admTabPlayers" onclick="switchAdminTab('players')" class="py-2 rounded-lg text-slate-400 hover:text-white">Oyuncular & PIN</button>
+        </div>
+
+        <!-- 1. Admin Alt Sekme: Gerçek Maç Sonuçlarını Girme -->
+        <div id="admSectionResults" class="space-y-3">
+          <p class="text-xs text-slate-400">
+            Tamamlanan maçların gerçek sonucunu seçin (<strong class="text-white">1</strong>: Ev Sahibi, <strong class="text-white">X</strong>: Berabere, <strong class="text-white">2</strong>: Deplasman). Puan ve tatlı cezası anında hesaplanır.
+          </p>
+          <div id="adminResultsList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+            <!-- JS ile doldurulacak -->
+          </div>
+          <button onclick="saveAdminResults()" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition">
+            Maç Sonuçlarını Kaydet ve Puanları Güncelle
+          </button>
+        </div>
+
+        <!-- 2. Admin Alt Sekme: Hafta Başlığı ve Toplu Maç Ekleme / Sıfırlama -->
+        <div id="admSectionMatches" class="hidden space-y-4">
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-slate-300">Hafta Adı / Başlığı</label>
+            <input id="adminWeekTitleInput" type="text" placeholder="Örn: 16. Hafta Maçları"
+              class="w-full bg-pitch-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none focus:border-emerald-400" />
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-bold text-slate-300">Haftanın Maç Listesi (Her satıra 1 maç)</label>
+              <span class="text-[11px] text-emerald-400">Ev Sahibi - Deplasman</span>
+            </div>
+            <textarea id="adminBulkMatchesInput" rows="7" placeholder="Galatasaray - Fenerbahçe&#10;Beşiktaş - Trabzonspor&#10;Samsunspor - Göztepe&#10;Başakşehir - Kasımpaşa"
+              class="w-full bg-pitch-950 border border-slate-700 rounded-xl p-3 text-xs sm:text-sm text-white font-mono outline-none focus:border-emerald-400 leading-relaxed"></textarea>
+            <p class="text-[11px] text-amber-400/90">
+              Uyarı: Yeni hafta maçlarını kaydettiğinizde önceki haftaya ait tüm oyuncu tahminleri sıfırlanır ve yeni hafta başlar.
+            </p>
+          </div>
+
+          <button onclick="saveNewWeekMatches()" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition">
+            Yeni Haftayı Başlat ve Maçları Yayınla
+          </button>
+        </div>
+
+        <!-- 3. Admin Alt Sekme: 6 Oyuncu İsmi, PIN Kodları ve Admin PIN -->
+        <div id="admSectionPlayers" class="hidden space-y-4">
+          <div class="space-y-2">
+            <label class="block text-xs font-bold text-slate-300">6 Arkadaşın İsimleri ve 4 Haneli PIN Kodları</label>
+            <div id="adminPlayersEditor" class="space-y-2">
+              <!-- JS ile doldurulacak -->
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800 space-y-1.5">
+            <label class="block text-xs font-bold text-slate-300">Yönetici (Admin) PIN Kodu</label>
+            <input id="adminNewPinInput" type="text" inputmode="numeric" maxlength="6"
+              class="w-full bg-pitch-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm font-mono text-white outline-none focus:border-emerald-400" />
+          </div>
+
+          <button onclick="savePlayersAndAdminSettings()" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition">
+            Oyuncu & PIN Ayarlarını Kaydet
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase ve Uygulama Mantığı -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Ortam değişkenlerinden Firebase yapılandırmasını alma
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'super-lig-tahmin-ligi';
+
+    let db = null;
+    let auth = null;
+    let currentUserAuth = null;
+
+    // Uygulama Durumu (State)
+    let leagueState = {
+      weekTitle: "Trendyol Süper Lig - Haftalık Tahminler",
+      adminPin: "0000",
+      players: [
+        { id: "p1", name: "Ahmet", pin: "1111" },
+        { id: "p2", name: "Mehmet", pin: "2222" },
+        { id: "p3", name: "Can", pin: "3333" },
+        { id: "p4", name: "Emre", pin: "4444" },
+        { id: "p5", name: "Burak", pin: "5555" },
+        { id: "p6", name: "Kerem", pin: "6666" }
+      ],
+      matches: [
+        { id: "m1", home: "Galatasaray", away: "Fenerbahçe", result: null },
+        { id: "m2", home: "Beşiktaş", away: "Trabzonspor", result: null },
+        { id: "m3", home: "Samsunspor", away: "Göztepe", result: null },
+        { id: "m4", home: "Başakşehir", away: "Eyüpspor", result: null },
+        { id: "m5", home: "Sivasspor", away: "Konyaspor", result: null },
+        { id: "m6", home: "Antalyaspor", away: "Alanyaspor", result: null },
+        { id: "m7", home: "Kasımpaşa", away: "Rizespor", result: null },
+        { id: "m8", home: "Gaziantep FK", away: "Kayserispor", result: null },
+        { id: "m9", home: "Bodrum FK", away: "Hatayspor", result: null }
+      ],
+      // submissions: { p1: { locked: true, picks: { m1: "1", m2: "X", ... }, submittedAt: "..." } }
+      submissions: {}
+    };
+
+    // Oturum içi geçici durumlar
+    let selectedLoginPlayerId = null;
+    let activePlayerId = null;
+    let draftPicks = {}; // Kullanıcının henüz kilitlemediği anlık seçimleri
+    let activeTab = "myPicks";
+    let adminAuthenticated = false;
+    let adminTempResults = {};
+
+    // Toast Bildirim Fonksiyonu (alert() yerine)
+    window.showToast = function(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const colors = {
+        success: "bg-emerald-600 text-white border-emerald-400",
+        error: "bg-rose-600 text-white border-rose-400",
+        info: "bg-slate-800 text-slate-100 border-slate-600"
+      };
+      toast.className = `px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-semibold text-center transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+
+      setTimeout(() => {
+        toast.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    };
+
+    // Firestore Doküman Referansı (Kural 1: /artifacts/{appId}/public/data/{collectionName})
+    function getLeagueDocRef() {
+      return doc(db, "artifacts", appId, "public", "data", "league_state", "current_week");
+    }
+
+    // Firebase Başlatma ve Kimlik Doğrulama (Kural 3: Auth önce tamamlanır)
+    async function initApp() {
+      try {
+        if (!firebaseConfig) {
+          // Eğer yerel/önizleme ortamında firebase config yoksa bellek içi modda çalıştır
+          document.getElementById("loadingScreen").classList.add("hidden");
+          renderLoginScreen();
+          return;
+        }
+
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+          if (!user) return;
+          currentUserAuth = user;
+          await subscribeToLeagueState();
+        });
+      } catch (err) {
+        console.error("Başlatma hatası:", err);
+        document.getElementById("loadingScreen").classList.add("hidden");
+        renderLoginScreen();
+        showToast("Bağlantı kuruldu (Çevrimdışı yedek mod).", "info");
+      }
+    }
+
+    // Canlı Firestore Dinleyicisi
+    async function subscribeToLeagueState() {
+      if (!currentUserAuth || !db) return;
+      const docRef = getLeagueDocRef();
+
+      try {
+        const snap = await getDoc(docRef);
+        if (!snap.exists()) {
+          // İlk kez açılıyorsa varsayılan 6 kişilik lig yapısını oluştur
+          await setDoc(docRef, leagueState);
+        }
+      } catch (e) {
+        console.error("İlk veri kontrol hatası:", e);
+      }
+
+      onSnapshot(docRef, (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          leagueState = {
+            weekTitle: data.weekTitle || leagueState.weekTitle,
+            adminPin: data.adminPin || "0000",
+            players: Array.isArray(data.players) && data.players.length === 6 ? data.players : leagueState.players,
+            matches: Array.isArray(data.matches) ? data.matches : [],
+            submissions: data.submissions || {}
+          };
+        }
+
+        document.getElementById("loadingScreen").classList.add("hidden");
+        document.getElementById("headerWeekLabel").textContent = leagueState.weekTitle;
+
+        if (!activePlayerId) {
+          renderLoginScreen();
+        } else {
+          renderDashboard();
+        }
+      }, (error) => {
+        console.error("Firestore dinleme hatası:", error);
+        showToast("Canlı veri senkronizasyonunda bir sorun oluştu.", "error");
+      });
+    }
+
+    // Veritabanını Güncelleme Yardımcısı
+    async function persistLeagueState(partialUpdate) {
+      leagueState = { ...leagueState, ...partialUpdate };
+      if (db && currentUserAuth) {
+        try {
+          await setDoc(getLeagueDocRef(), leagueState);
+        } catch (err) {
+          console.error("Kayıt hatası:", err);
+          showToast("Veri kaydedilirken hata oluştu.", "error");
+        }
+      } else {
+        // Bellek içi fallback
+        if (!activePlayerId) renderLoginScreen();
+        else renderDashboard();
+      }
+    }
+
+    // ---------------- GİRİŞ & OYUNCU SEÇİM EKRANI ----------------
+
+    function renderLoginScreen() {
+      document.getElementById("loginSection").classList.remove("hidden");
+      document.getElementById("dashboardSection").classList.add("hidden");
+      document.getElementById("switchUserBtn").classList.add("hidden");
+      document.getElementById("headerWeekLabel").textContent = leagueState.weekTitle;
+
+      const grid = document.getElementById("playerGrid");
+      grid.innerHTML = "";
+
+      leagueState.players.forEach((player) => {
+        const sub = leagueState.submissions[player.id];
+        const isLocked = sub && sub.locked === true;
+        const isSelected = selectedLoginPlayerId === player.id;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.onclick = () => selectPlayerForLogin(player.id);
+        btn.className = `p-4 rounded-2xl border text-left transition flex flex-col justify-between gap-3 ${
+          isSelected
+            ? "bg-emerald-500/15 border-emerald-400 shadow-lg shadow-emerald-500/10"
+            : "glass-card border-slate-800 hover:border-slate-600"
+        }`;
+
+        btn.innerHTML = `
+          <div class="flex items-center justify-between w-full">
+            <div class="w-9 h-9 rounded-xl ${isLocked ? "bg-emerald-500/20 text-emerald-400" : "bg-slate-800 text-slate-300"} flex items-center justify-center font-extrabold text-sm">
+              ${player.name.charAt(0).toUpperCase()}
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              isLocked
+                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                : "bg-slate-800 text-slate-400"
+            }">
+              ${isLocked ? "Kilitli ✓" : "Bekliyor"}
+            </span>
+          </div>
+          <div>
+            <div class="font-bold text-white text-sm sm:text-base truncate">${escapeHtml(player.name)}</div>
+            <div class="text-[11px] text-slate-400">${isLocked ? "Tahminini girdi" : "Giriş yapmak için dokun"}</div>
+          </div>
+        `;
+        grid.appendChild(btn);
+      });
+    }
+
+    window.selectPlayerForLogin = function(playerId) {
+      selectedLoginPlayerId = playerId;
+      const player = leagueState.players.find(p => p.id === playerId);
+      if (!player) return;
+
+      renderLoginScreen();
+      const promptBox = document.getElementById("pinPromptBox");
+      promptBox.classList.remove("hidden");
+      document.getElementById("selectedLoginPlayerName").textContent = player.name;
+      const pinInput = document.getElementById("loginPinInput");
+      pinInput.value = "";
+      pinInput.focus();
+    };
+
+    window.cancelPinPrompt = function() {
+      selectedLoginPlayerId = null;
+      document.getElementById("pinPromptBox").classList.add("hidden");
+      renderLoginScreen();
+    };
+
+    window.verifyPlayerLogin = function() {
+      const player = leagueState.players.find(p => p.id === selectedLoginPlayerId);
+      if (!player) return;
+
+      const enteredPin = document.getElementById("loginPinInput").value.trim();
+      if (enteredPin !== String(player.pin)) {
+        showToast("Hatalı PIN kodu! Lütfen tekrar dene.", "error");
+        document.getElementById("loginPinInput").value = "";
+        document.getElementById("loginPinInput").focus();
+        return;
+      }
+
+      activePlayerId = player.id;
+      selectedLoginPlayerId = null;
+      document.getElementById("pinPromptBox").classList.add("hidden");
+
+      // Kullanıcının mevcut kilitli tahmini varsa yükle, yoksa taslak başlat
+      const existingSub = leagueState.submissions[activePlayerId];
+      if (existingSub && existingSub.locked) {
+        draftPicks = { ...(existingSub.picks || {}) };
+      } else {
+        draftPicks = {};
+      }
+
+      showToast(`Hoş geldin ${player.name}!`, "success");
+      renderDashboard();
+    };
+
+    // Enter tuşu ile PIN girişi
+    document.getElementById("loginPinInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") verifyPlayerLogin();
+    });
+
+    window.openUserModal = function() {
+      activePlayerId = null;
+      draftPicks = {};
+      renderLoginScreen();
+    };
+
+    // ---------------- ANA PANEL (DASHBOARD) ----------------
+
+    function isCurrentUserLocked() {
+      if (!activePlayerId) return false;
+      const sub = leagueState.submissions[activePlayerId];
+      return Boolean(sub && sub.locked === true);
+    }
+
+    function renderDashboard() {
+      const currentPlayer = leagueState.players.find(p => p.id === activePlayerId);
+      if (!currentPlayer) {
+        openUserModal();
+        return;
+      }
+
+      document.getElementById("loginSection").classList.add("hidden");
+      document.getElementById("dashboardSection").classList.remove("hidden");
+
+      const switchBtn = document.getElementById("switchUserBtn");
+      switchBtn.classList.remove("hidden");
+      switchBtn.classList.add("flex");
+      document.getElementById("currentUserBadgeName").textContent = currentPlayer.name;
+      document.getElementById("weekTitleDisplay").textContent = leagueState.weekTitle;
+
+      const userLocked = isCurrentUserLocked();
+      if (userLocked) {
+        draftPicks = { ...(leagueState.submissions[activePlayerId].picks || {}) };
+      }
+
+      // Katılım durumu hesaplama
+      let lockedCount = 0;
+      const pillsContainer = document.getElementById("playerStatusPills");
+      pillsContainer.innerHTML = "";
+
+      leagueState.players.forEach(p => {
+        const pLocked = Boolean(leagueState.submissions[p.id]?.locked);
+        if (pLocked) lockedCount++;
+
+        const pill = document.createElement("span");
+        pill.className = `px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+          pLocked
+            ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+            : "bg-slate-800/90 text-slate-400 border-slate-700"
+        }`;
+        pill.textContent = `${p.name} ${pLocked ? "✓" : "⏳"}`;
+        pillsContainer.appendChild(pill);
+      });
+
+      document.getElementById("participationSummary").textContent =
+        `6 oyuncudan ${lockedCount} tanesi tahminini kilitledi.`;
+
+      // Kilit Durumu Rozeti ve Grup Sekmesi İkonu
+      const statusBadge = document.getElementById("userLockStatusBadge");
+      const groupLockIcon = document.getElementById("groupLockIcon");
+
+      if (userLocked) {
+        statusBadge.textContent = "Tahminin Kilitli ✓";
+        statusBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+        groupLockIcon.textContent = "🔓";
+      } else {
+        statusBadge.textContent = "Tahmin Bekleniyor";
+        statusBadge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30";
+        groupLockIcon.textContent = "🔒";
+      }
+
+      renderMyPicksSection(userLocked);
+      renderGroupSection(userLocked);
+      updateTabUI();
+    }
+
+    window.switchTab = function(tabName) {
+      activeTab = tabName;
+      updateTabUI();
+    };
+
+    function updateTabUI() {
+      const myBtn = document.getElementById("tabMyPicksBtn");
+      const grpBtn = document.getElementById("tabGroupBtn");
+      const myTab = document.getElementById("myPicksTab");
+      const grpTab = document.getElementById("groupTab");
+
+      if (activeTab === "myPicks") {
+        myBtn.className = "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-md";
+        grpBtn.className = "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-300 hover:text-white";
+        myTab.classList.remove("hidden");
+        grpTab.classList.add("hidden");
+      } else {
+        grpBtn.className = "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 bg-emerald-500 text-slate-950 shadow-md";
+        myBtn.className = "py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 text-slate-300 hover:text-white";
+        grpTab.classList.remove("hidden");
+        myTab.classList.add("hidden");
+      }
+    }
+
+    // ---------------- SEKME 1: KULLANICININ TAHMİN EKRANI ----------------
+
+    function renderMyPicksSection(userLocked) {
+      const matches = leagueState.matches || [];
+      const container = document.getElementById("matchesListContainer");
+      container.innerHTML = "";
+
+      const lockedBanner = document.getElementById("lockedInfoBanner");
+      const submitWrapper = document.getElementById("submitPicksWrapper");
+
+      if (userLocked) {
+        lockedBanner.classList.remove("hidden");
+        submitWrapper.classList.add("hidden");
+      } else {
+        lockedBanner.classList.add("hidden");
+        submitWrapper.classList.remove("hidden");
+      }
+
+      if (matches.length === 0) {
+        container.innerHTML = `
+          <div class="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
+            Henüz bu hafta için maç eklenmemiş. Yönetici panelinden haftanın maçlarını ekleyebilirsiniz.
+          </div>
+        `;
+        document.getElementById("myPicksCounterBadge").textContent = "0/0";
+        document.getElementById("lockAndSubmitBtn").disabled = true;
+        return;
+      }
+
+      let selectedCount = 0;
+
+      matches.forEach((match, index) => {
+        const currentPick = draftPicks[match.id] || null;
+        if (currentPick) selectedCount++;
+
+        const officialResult = match.result; // "1", "X", "2" veya null
+        let outcomeBadge = "";
+        if (officialResult && currentPick) {
+          if (officialResult === currentPick) {
+            outcomeBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">DOĞRU ✓</span>`;
+          } else {
+            outcomeBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">YANLIŞ ✗ (Maç: ${officialResult})</span>`;
+          }
+        } else if (officialResult) {
+          outcomeBadge = `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-300">Sonuç: ${officialResult}</span>`;
+        }
+
+        const card = document.createElement("div");
+        card.className = "glass-card rounded-2xl p-4 border border-slate-800/90 space-y-3";
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between text-[11px] text-slate-400">
+            <span class="font-bold text-slate-500">MAÇ #${index + 1}</span>
+            ${outcomeBadge}
+          </div>
+
+          <div class="grid grid-cols-11 items-center gap-2 text-center">
+            <div class="col-span-5 text-right font-bold text-sm sm:text-base text-white leading-snug">
+              ${escapeHtml(match.home)}
+            </div>
+            <div class="col-span-1 text-xs font-black text-slate-500">VS</div>
+            <div class="col-span-5 text-left font-bold text-sm sm:text-base text-white leading-snug">
+              ${escapeHtml(match.away)}
+            </div>
+          </div>
+
+          <!-- 1 / X / 2 Dokunmatik Tahmin Butonları -->
+          <div class="grid grid-cols-3 gap-2.5 pt-1">
+            ${renderPickButton(match.id, "1", "Ev Sahibi", currentPick, userLocked, officialResult)}
+            ${renderPickButton(match.id, "X", "Berabere", currentPick, userLocked, officialResult)}
+            ${renderPickButton(match.id, "2", "Deplasman", currentPick, userLocked, officialResult)}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      document.getElementById("myPicksCounterBadge").textContent = `${selectedCount}/${matches.length}`;
+      const submitBtn = document.getElementById("lockAndSubmitBtn");
+      submitBtn.disabled = selectedCount < matches.length;
+    }
+
+    function renderPickButton(matchId, code, label, currentPick, userLocked, officialResult) {
+      const isSelected = currentPick === code;
+      let btnStyle = "bg-pitch-950/90 border-slate-700/80 text-slate-300 hover:border-slate-500";
+
+      if (isSelected) {
+        if (officialResult) {
+          btnStyle = officialResult === code
+            ? "bg-emerald-500 border-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25"
+            : "bg-rose-500 border-rose-400 text-white shadow-lg shadow-rose-500/25";
+        } else {
+          btnStyle = "bg-emerald-500 border-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/25";
+        }
+      } else if (userLocked) {
+        btnStyle = "bg-pitch-950/40 border-slate-800/60 text-slate-600 opacity-60";
+      }
+
+      return `
+        <button type="button"
+          ${userLocked ? "disabled" : `onclick="selectMatchPick('${matchId}', '${code}')"`}
+          class="pick-btn py-3 px-2 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 ${btnStyle}">
+          <span class="text-base sm:text-lg font-black leading-none">${code}</span>
+          <span class="text-[10px] font-semibold opacity-85">${label}</span>
+        </button>
+      `;
+    }
+
+    window.selectMatchPick = function(matchId, pickCode) {
+      if (isCurrentUserLocked()) {
+        showToast("Tahminlerin kilitli olduğu için değişiklik yapamazsın.", "error");
+        return;
+      }
+      draftPicks[matchId] = pickCode;
+      renderMyPicksSection(false);
+    };
+
+    // Kilitleme Onay Modalı İşlemleri
+    window.openConfirmLockModal = function() {
+      const matches = leagueState.matches || [];
+      const selectedCount = matches.filter(m => draftPicks[m.id]).length;
+      if (selectedCount < matches.length) {
+        showToast("Lütfen tüm maçlar için tahminini işaretle!", "error");
+        return;
+      }
+      const modal = document.getElementById("confirmLockModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    };
+
+    window.closeConfirmLockModal = function() {
+      const modal = document.getElementById("confirmLockModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    };
+
+    window.submitAndLockPredictions = async function() {
+      if (!activePlayerId || isCurrentUserLocked()) return;
+
+      const matches = leagueState.matches || [];
+      for (const m of matches) {
+        if (!draftPicks[m.id]) {
+          showToast("Eksik maç tahmini var!", "error");
+          closeConfirmLockModal();
+          return;
+        }
+      }
+
+      const btn = document.getElementById("finalConfirmLockBtn");
+      btn.disabled = true;
+      btn.textContent = "Kaydediliyor...";
+
+      const updatedSubmissions = {
+        ...leagueState.submissions,
+        [activePlayerId]: {
+          locked: true,
+          picks: { ...draftPicks },
+          submittedAt: new Date().toISOString()
+        }
+      };
+
+      await persistLeagueState({ submissions: updatedSubmissions });
+
+      btn.disabled = false;
+      btn.textContent = "Evet, Kilitle!";
+      closeConfirmLockModal();
+      showToast("Tahminlerin kilitlendi! Diğerlerinin tahminleri açıldı.", "success");
+      activeTab = "group";
+      renderDashboard();
+    };
+
+    // ---------------- SEKME 2: GRUP TAHMİNLERİ & TATLI BORÇLUSU TABLOSU ----------------
+
+    function renderGroupSection(userLocked) {
+      const secretWall = document.getElementById("secretWallBox");
+      const revealedContent = document.getElementById("revealedGroupContent");
+
+      // KURAL: Kullanıcı henüz tahminini kilitlemediyse diğer tahminleri kesinlikle gösterme
+      if (!userLocked) {
+        secretWall.classList.remove("hidden");
+        revealedContent.classList.add("hidden");
+        return;
+      }
+
+      secretWall.classList.add("hidden");
+      revealedContent.classList.remove("hidden");
+
+      const matches = leagueState.matches || [];
+      const players = leagueState.players || [];
+      const settledMatches = matches.filter(m => m.result === "1" || m.result === "X" || m.result === "2");
+
+      document.getElementById("settledCountText").textContent =
+        `${matches.length} maçtan ${settledMatches.length} tanesi sonuçlandı (En çok yanlış yapan ısmarlar!)`;
+
+      // Oyuncu İstatistiklerini Hesapla
+      const stats = players.map(player => {
+        const sub = leagueState.submissions[player.id];
+        const isLocked = Boolean(sub && sub.locked);
+        let correct = 0;
+        let wrong = 0;
+
+        if (isLocked && sub.picks) {
+          settledMatches.forEach(m => {
+            const pick = sub.picks[m.id];
+            if (pick === m.result) correct++;
+            else wrong++;
+          });
+        }
+
+        return {
+          ...player,
+          isLocked,
+          correct,
+          wrong,
+          picks: isLocked ? (sub.picks || {}) : null
+        };
+      });
+
+      // En çok yanlış yapanı bul (Sadece tahmini kilitli olan ve en az 1 maç sonuçlanmışsa)
+      const lockedStatsWithSettled = stats.filter(s => s.isLocked && settledMatches.length > 0);
+      const maxWrong = lockedStatsWithSettled.length > 0
+        ? Math.max(...lockedStatsWithSettled.map(s => s.wrong))
+        : -1;
+
+      // Sıralama: En çok doğru yapan üstte, en çok yanlış yapan altta
+      const sortedStats = [...stats].sort((a, b) => {
+        if (a.isLocked !== b.isLocked) return a.isLocked ? -1 : 1;
+        if (a.wrong !== b.wrong) return a.wrong - b.wrong;
+        return b.correct - a.correct;
+      });
+
+      const leaderboardEl = document.getElementById("leaderboardContainer");
+      leaderboardEl.innerHTML = "";
+
+      sortedStats.forEach((st, idx) => {
+        const isPenaltyLeader = st.isLocked && settledMatches.length > 0 && st.wrong === maxWrong && maxWrong > 0;
+
+        const row = document.createElement("div");
+        row.className = `p-3 rounded-xl border flex items-center justify-between gap-2 ${
+          isPenaltyLeader
+            ? "bg-rose-500/15 border-rose-500/50 shadow-md shadow-rose-500/10"
+            : "bg-pitch-950/80 border-slate-800"
+        }`;
+
+        row.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-6 h-6 rounded-lg text-xs font-black flex items-center justify-center shrink-0 ${
+              isPenaltyLeader ? "bg-rose-500 text-white" : "bg-slate-800 text-slate-400"
+            }">
+              ${idx + 1}
+            </span>
+            <div class="truncate">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-sm text-white truncate">${escapeHtml(st.name)}</span>
+                ${st.id === activePlayerId ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-bold">Sen</span>' : ''}
+              </div>
+              ${
+                isPenaltyLeader
+                  ? '<span class="text-[11px] font-extrabold text-rose-400">🍰 Haftanın Tatlı / Yemek Borçlusu!</span>'
+                  : `<span class="text-[11px] text-slate-400">${st.isLocked ? "Tahmin Kilitli" : "Henüz tahmin girmedi"}</span>`
+              }
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            ${
+              st.isLocked
+                ? `
+                  <div class="text-center px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                    <div class="text-xs font-black text-emerald-400">${st.correct}</div>
+                    <div class="text-[9px] text-slate-400 uppercase">Doğru</div>
+                  </div>
+                  <div class="text-center px-2.5 py-1 rounded-lg ${isPenaltyLeader ? "bg-rose-500/30 border-rose-500/50" : "bg-rose-500/10 border-rose-500/20"} border">
+                    <div class="text-xs font-black text-rose-400">${st.wrong}</div>
+                    <div class="text-[9px] text-slate-400 uppercase">Yanlış</div>
+                  </div>
+                `
+                : `<span class="text-xs text-slate-500 italic">Bekleniyor</span>`
+            }
+          </div>
+        `;
+        leaderboardEl.appendChild(row);
+      });
+
+      // Karşılaştırmalı Tahmin Tablosu Başlığı
+      const thead = document.getElementById("matrixTableHead");
+      thead.innerHTML = `
+        <th class="py-3 px-3 sticky left-0 bg-pitch-950 z-10 min-w-[140px]">Maç</th>
+        <th class="py-3 px-2 text-center text-emerald-400">Sonuç</th>
+        ${players.map(p => `
+          <th class="py-3 px-2.5 text-center min-w-[68px] ${p.id === activePlayerId ? "text-emerald-300" : ""}">
+            ${escapeHtml(p.name)}
+          </th>
+        `).join("")}
+      `;
+
+      // Karşılaştırmalı Tahmin Tablosu Satırları
+      const tbody = document.getElementById("matrixTableBody");
+      tbody.innerHTML = "";
+
+      matches.forEach(m => {
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-800/30 transition";
+
+        const playerCells = players.map(p => {
+          const sub = leagueState.submissions[p.id];
+          if (!sub || !sub.locked) {
+            return `<td class="py-3 px-2 text-center text-slate-600 font-medium">⏳</td>`;
+          }
+          const pick = sub.picks?.[m.id] || "-";
+          let badgeClass = "bg-slate-800 text-slate-200 border-slate-700";
+          if (m.result) {
+            badgeClass = pick === m.result
+              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-black"
+              : "bg-rose-500/20 text-rose-300 border-rose-500/40 line-through opacity-80";
+          }
+          return `
+            <td class="py-2.5 px-2 text-center">
+              <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg border text-xs font-bold ${badgeClass}">
+                ${pick}
+              </span>
+            </td>
+          `;
+        }).join("");
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 sticky left-0 bg-pitch-900/95 backdrop-blur z-10 font-semibold text-slate-200 border-r border-slate-800/80">
+            <div class="truncate max-w-[145px]">${escapeHtml(m.home)}</div>
+            <div class="truncate max-w-[145px] text-slate-400 text-[11px]">${escapeHtml(m.away)}</div>
+          </td>
+          <td class="py-2.5 px-2 text-center font-black text-emerald-400">
+            ${m.result ? `<span class="px-2 py-1 rounded-md bg-emerald-500/15 border border-emerald-500/30">${m.result}</span>` : "-"}
+          </td>
+          ${playerCells}
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // ---------------- YÖNETİCİ (ADMIN) PANELİ ----------------
+
+    window.openAdminModal = function() {
+      const modal = document.getElementById("adminModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+
+      if (!adminAuthenticated) {
+        document.getElementById("adminPinGate").classList.remove("hidden");
+        document.getElementById("adminContent").classList.add("hidden");
+        const inp = document.getElementById("adminPinInput");
+        inp.value = "";
+        setTimeout(() => inp.focus(), 100);
+      } else {
+        populateAdminForms();
+      }
+    };
+
+    window.closeAdminModal = function() {
+      const modal = document.getElementById("adminModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    };
+
+    window.verifyAdminPin = function() {
+      const entered = document.getElementById("adminPinInput").value.trim();
+      if (entered === String(leagueState.adminPin || "0000")) {
+        adminAuthenticated = true;
+        document.getElementById("adminPinGate").classList.add("hidden");
+        document.getElementById("adminContent").classList.remove("hidden");
+        populateAdminForms();
+        showToast("Yönetici paneli açıldı.", "success");
+      } else {
+        showToast("Hatalı Yönetici PIN kodu!", "error");
+      }
+    };
+
+    document.getElementById("adminPinInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") verifyAdminPin();
+    });
+
+    window.switchAdminTab = function(tab) {
+      const tabs = {
+        results: { btn: "admTabResults", sec: "admSectionResults" },
+        matches: { btn: "admTabMatches", sec: "admSectionMatches" },
+        players: { btn: "admTabPlayers", sec: "admSectionPlayers" }
+      };
+
+      Object.keys(tabs).forEach(k => {
+        const b = document.getElementById(tabs[k].btn);
+        const s = document.getElementById(tabs[k].sec);
+        if (k === tab) {
+          b.className = "py-2 rounded-lg bg-emerald-500 text-slate-950 font-extrabold";
+          s.classList.remove("hidden");
+        } else {
+          b.className = "py-2 rounded-lg text-slate-400 hover:text-white";
+          s.classList.add("hidden");
+        }
+      });
+    };
+
+    function populateAdminForms() {
+      // 1. Maç Sonuçları Formu
+      adminTempResults = {};
+      const resList = document.getElementById("adminResultsList");
+      resList.innerHTML = "";
+
+      (leagueState.matches || []).forEach(m => {
+        adminTempResults[m.id] = m.result || null;
+        const row = document.createElement("div");
+        row.className = "p-3 rounded-xl bg-pitch-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2";
+        row.innerHTML = `
+          <div class="text-xs font-bold text-slate-200">
+            ${escapeHtml(m.home)} <span class="text-slate-500">-</span> ${escapeHtml(m.away)}
+          </div>
+          <div class="flex items-center gap-1.5" id="admResBtns_${m.id}">
+            ${renderAdminResultButtons(m.id, m.result)}
+          </div>
+        `;
+        resList.appendChild(row);
+      });
+
+      // 2. Hafta ve Toplu Maç Formu
+      document.getElementById("adminWeekTitleInput").value = leagueState.weekTitle;
+      const lines = (leagueState.matches || []).map(m => `${m.home} - ${m.away}`).join("\n");
+      document.getElementById("adminBulkMatchesInput").value = lines;
+
+      // 3. Oyuncular & PIN Formu
+      const playersEditor = document.getElementById("adminPlayersEditor");
+      playersEditor.innerHTML = "";
+      leagueState.players.forEach((p, idx) => {
+        const div = document.createElement("div");
+        div.className = "grid grid-cols-12 gap-2 items-center";
+        div.innerHTML = `
+          <span class="col-span-1 text-xs font-bold text-slate-500">#${idx + 1}</span>
+          <input type="text" id="admPlayerName_${p.id}" value="${escapeHtml(p.name)}" placeholder="Oyuncu Adı"
+            class="col-span-7 bg-pitch-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-400" />
+          <input type="text" inputmode="numeric" maxlength="4" id="admPlayerPin_${p.id}" value="${escapeHtml(p.pin)}" placeholder="PIN"
+            class="col-span-4 bg-pitch-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-center font-mono font-bold text-emerald-400 outline-none focus:border-emerald-400" />
+        `;
+        playersEditor.appendChild(div);
+      });
+
+      document.getElementById("adminNewPinInput").value = leagueState.adminPin || "0000";
+    }
+
+    function renderAdminResultButtons(matchId, selectedRes) {
+      const options = [
+        { val: "1", label: "1" },
+        { val: "X", label: "X" },
+        { val: "2", label: "2" },
+        { val: null, label: "Temizle" }
+      ];
+      return options.map(opt => {
+        const isSel = selectedRes === opt.val && opt.val !== null;
+        return `
+          <button type="button" onclick="setAdminMatchResult('${matchId}', ${opt.val ? `'${opt.val}'` : 'null'})"
+            class="px-2.5 py-1.5 rounded-lg text-xs font-bold border transition ${
+              isSel
+                ? "bg-emerald-500 border-emerald-400 text-slate-950"
+                : "bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500"
+            }">
+            ${opt.label}
+          </button>
+        `;
+      }).join("");
+    }
+
+    window.setAdminMatchResult = function(matchId, val) {
+      adminTempResults[matchId] = val;
+      const container = document.getElementById(`admResBtns_${matchId}`);
+      if (container) {
+        container.innerHTML = renderAdminResultButtons(matchId, val);
+      }
+    };
+
+    window.saveAdminResults = async function() {
+      const updatedMatches = (leagueState.matches || []).map(m => ({
+        ...m,
+        result: adminTempResults[m.id] !== undefined ? adminTempResults[m.id] : m.result
+      }));
+
+      await persistLeagueState({ matches: updatedMatches });
+      showToast("Maç sonuçları ve tatlı ceza tablosu güncellendi!", "success");
+      closeAdminModal();
+    };
+
+    window.saveNewWeekMatches = async function() {
+      const weekTitle = document.getElementById("adminWeekTitleInput").value.trim() || "Yeni Hafta Maçları";
+      const rawText = document.getElementById("adminBulkMatchesInput").value.trim();
+
+      if (!rawText) {
+        showToast("En az 1 maç girmelisiniz!", "error");
+        return;
+      }
+
+      const lines = rawText.split("\n").map(l => l.trim()).filter(Boolean);
+      const parsedMatches = [];
+
+      lines.forEach((line, index) => {
+        // "-", "–", "vs" ayraçlarını destekle
+        const parts = line.split(/\s*[-–]\s*|\s+vs\.?\s+/i);
+        if (parts.length >= 2) {
+          parsedMatches.push({
+            id: `m_${Date.now()}_${index}`,
+            home: parts[0].trim(),
+            away: parts.slice(1).join(" - ").trim(),
+            result: null
+          });
+        }
+      });
+
+      if (parsedMatches.length === 0) {
+        showToast("Maç formatı anlaşılamadı. Örnek: Galatasaray - Fenerbahçe", "error");
+        return;
+      }
+
+      draftPicks = {};
+      await persistLeagueState({
+        weekTitle,
+        matches: parsedMatches,
+        submissions: {} // Yeni hafta başladığı için tüm tahmin kilitleri sıfırlanır
+      });
+
+      showToast(`${parsedMatches.length} maç ile yeni hafta başlatıldı!`, "success");
+      closeAdminModal();
+    };
+
+    window.savePlayersAndAdminSettings = async function() {
+      const updatedPlayers = [];
+      for (const p of leagueState.players) {
+        const nameVal = document.getElementById(`admPlayerName_${p.id}`).value.trim();
+        const pinVal = document.getElementById(`admPlayerPin_${p.id}`).value.trim();
+
+        if (!nameVal || pinVal.length < 4) {
+          showToast("Tüm oyuncuların adı dolu ve PIN kodları 4 haneli olmalıdır!", "error");
+          return;
+        }
+        updatedPlayers.push({ id: p.id, name: nameVal, pin: pinVal });
+      }
+
+      const newAdminPin = document.getElementById("adminNewPinInput").value.trim();
+      if (newAdminPin.length < 4) {
+        showToast("Yönetici PIN kodu en az 4 haneli olmalıdır!", "error");
+        return;
+      }
+
+      await persistLeagueState({
+        players: updatedPlayers,
+        adminPin: newAdminPin
+      });
+
+      showToast("Oyuncu isimleri ve PIN ayarları kaydedildi!", "success");
+      closeAdminModal();
+    };
+
+    // XSS Koruması için HTML Kaçış Fonksiyonu
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // Sayfa yüklendiğinde başlat
+    window.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>
