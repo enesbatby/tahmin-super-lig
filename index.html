@@ -7,7 +7,7 @@
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
-    .container { max-width: 720px; margin: 0 auto; }
+    .container { max-width: 760px; margin: 0 auto; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
     h1, h2, h3 { margin-top: 0; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -24,8 +24,8 @@
     .picks button.active { background: #2563eb; border-color: #3b82f6; }
     .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: #334155; }
     .status { font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
-    th, td { border: 1px solid #334155; padding: 8px; text-align: left; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; overflow-x: auto; display: block; }
+    th, td { border: 1px solid #334155; padding: 7px; text-align: left; white-space: nowrap; }
     th { background: #0f172a; }
     .hidden { display: none; }
   </style>
@@ -94,18 +94,25 @@
     const ADMIN_PIN = "0000";
 
     const DEFAULT_STATE = {
-      week: "1. Hafta",
+      week: "Bu Haftanın Maçları",
       players: [
-        { name: "Oyuncu 1", pin: "1111" },
-        { name: "Oyuncu 2", pin: "2222" },
-        { name: "Oyuncu 3", pin: "3333" },
-        { name: "Oyuncu 4", pin: "4444" },
-        { name: "Oyuncu 5", pin: "5555" },
-        { name: "Oyuncu 6", pin: "6666" }
+        { name: "Mecit TARKAN", pin: "1111" },
+        { name: "Sabri KAMIŞ", pin: "2222" },
+        { name: "Onur ALTINKAYA", pin: "3333" },
+        { name: "Enes Melih BATIBAY", pin: "4444" },
+        { name: "Yunus Emre ÇANKAYA", pin: "5555" },
+        { name: "Serkan DİL", pin: "6666" }
       ],
       matches: [
-        { id: "m1", home: "Galatasaray", away: "Fenerbahçe", result: "" },
-        { id: "m2", home: "Beşiktaş", away: "Trabzonspor", result: "" }
+        { id: "m1", home: "Galatasaray", away: "Rizespor", result: "" },
+        { id: "m2", home: "Konyaspor", away: "Gaziantep FK", result: "" },
+        { id: "m3", home: "Amed SK", away: "Alanyaspor", result: "" },
+        { id: "m4", home: "Başakşehir", away: "Fenerbahçe", result: "" },
+        { id: "m5", home: "Erzurumspor", away: "Kocaelispor", result: "" },
+        { id: "m6", home: "Beşiktaş", away: "Samsunspor", result: "" },
+        { id: "m7", home: "Gençlerbirliği", away: "Eyüpspor", result: "" },
+        { id: "m8", home: "Trabzonspor", away: "Çorum FK", result: "" },
+        { id: "m9", home: "Kasımpaşa", away: "Göztepe", result: "" }
       ],
       predictions: {}
     };
@@ -120,10 +127,7 @@
 
     async function loadStateFromCloud() {
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/lig_durumu?id=eq.${STATE_ROW_ID}&select=state`, {
-          headers: {
-            "apikey": SUPABASE_ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/lig_durumu?id=eq.${STATE_ROW_ID}&select=state`, { headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
           }
         });
         if (!res.ok) throw new Error("HTTP " + res.status);
@@ -137,18 +141,14 @@
         }
       } catch (err) {
         console.error(err);
-        setStatus("Bulut bağlantısı kontrol edilemedi (tablo ve RLS kurallarını kontrol et).");
+        setStatus("Bulut bağlantısı kontrol edilemedi.");
       }
       renderAll();
     }
 
     async function saveStateToCloud() {
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/lig_durumu?on_conflict=id`, {
-          method: "POST",
-          headers: {
-            "apikey": SUPABASE_ANON_KEY,
-            "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/lig_durumu?on_conflict=id`, { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
             "Content-Type": "application/json",
             "Prefer": "resolution=merge-duplicates,return=minimal"
           },
@@ -197,175 +197,4 @@
       if (!currentPlayer || state.predictions[currentPlayer]) return;
       for (const m of state.matches) {
         if (!draftPicks[m.id]) {
-          alert(`${m.home} - ${m.away} maçı için tahmin seçmelisin.`);
-          return;
-        }
-      }
-      state.predictions[currentPlayer] = { ...draftPicks };
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    function renderAll() {
-      const sel = document.getElementById("playerSelect");
-      const prevVal = sel.value;
-      sel.innerHTML = state.players.map((p, i) => `<option value="${i}">${p.name}</option>`).join("");
-      if (prevVal) sel.value = prevVal;
-
-      document.getElementById("weekTitle").textContent = `${state.week} — Tahmin Ekranı`;
-      document.getElementById("weekInput").value = state.week;
-
-      if (currentPlayer) {
-        document.getElementById("loginBox").classList.add("hidden");
-        document.getElementById("activeUserBar").classList.remove("hidden");
-        document.getElementById("activePlayerName").textContent = currentPlayer;
-        const isLocked = Boolean(state.predictions[currentPlayer]);
-        document.getElementById("lockBadge").textContent = isLocked ? "Kilitlendi (Değiştirilemez)" : "Tahmin Bekleniyor";
-        document.getElementById("predictionCard").classList.remove("hidden");
-        document.getElementById("submitPicksBtn").classList.toggle("hidden", isLocked);
-        renderMatches();
-      } else {
-        document.getElementById("loginBox").classList.remove("hidden");
-        document.getElementById("activeUserBar").classList.add("hidden");
-        document.getElementById("predictionCard").classList.add("hidden");
-      }
-
-      renderGroupSection();
-      renderAdminMatches();
-    }
-
-    function renderMatches() {
-      const lockedPicks = currentPlayer ? state.predictions[currentPlayer] : null;
-      const activePicks = lockedPicks || draftPicks;
-      const container = document.getElementById("matchesContainer");
-
-      container.innerHTML = state.matches.map(m => {
-        const chosen = activePicks[m.id] || "";
-        const disabled = Boolean(lockedPicks) ? "disabled" : "";
-        return `
-          <div class="match-box">
-            <strong>${m.home} vs ${m.away}</strong> ${m.result ? `<span class="badge">Sonuç: ${m.result}</span>` : ""}
-            <div class="picks">
-              <button ${disabled} class="${chosen === "1" ? "active" : ""}" onclick="selectPick('${m.id}', '1')">1 (${m.home})</button>
-              <button ${disabled} class="${chosen === "X" ? "active" : ""}" onclick="selectPick('${m.id}', 'X')">X (Berabere)</button>
-              <button ${disabled} class="${chosen === "2" ? "active" : ""}" onclick="selectPick('${m.id}', '2')">2 (${m.away})</button>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    function renderGroupSection() {
-      const canSee = Boolean(currentPlayer && state.predictions[currentPlayer]);
-      document.getElementById("groupLockNotice").classList.toggle("hidden", canSee);
-      const box = document.getElementById("groupTableContainer");
-      box.classList.toggle("hidden", !canSee);
-      if (!canSee) return;
-
-      const wrongCounts = {};
-      state.players.forEach(p => {
-        const picks = state.predictions[p.name] || {};
-        let wrong = 0;
-        state.matches.forEach(m => {
-          if (m.result && picks[m.id] && picks[m.id] !== m.result) wrong++;
-        });
-        wrongCounts[p.name] = wrong;
-      });
-
-      const maxWrong = Math.max(0, ...Object.values(wrongCounts));
-      const losers = state.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
-
-      let html = `<table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th></tr></thead><tbody>`;
-      state.players.forEach(p => {
-        const picks = state.predictions[p.name];
-        html += `<tr><td><strong>${p.name}</strong></td>`;
-        state.matches.forEach(m => {
-          html += `<td>${picks ? (picks[m.id] || "-") : "Gizli"}</td>`;
-        });
-        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td></tr>`;
-      });
-      html += `</tbody></table>`;
-
-      if (losers.length > 0) {
-        html += `<p style="margin-top:10px;"><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${losers.join(", ")}</p>`;
-      }
-      box.innerHTML = html;
-    }
-
-    function openAdmin() {
-      const pin = prompt("Yönetici PIN kodu:");
-      if (pin !== ADMIN_PIN) {
-        alert("Yönetici PIN kodu hatalı.");
-        return;
-      }
-      document.getElementById("adminCard").classList.remove("hidden");
-    }
-
-    function closeAdmin() {
-      document.getElementById("adminCard").classList.add("hidden");
-    }
-
-    async function saveWeek() {
-      const val = document.getElementById("weekInput").value.trim();
-      if (!val) return;
-      state.week = val;
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    async function addMatch() {
-      const home = document.getElementById("homeInput").value.trim();
-      const away = document.getElementById("awayInput").value.trim();
-      if (!home || !away) return;
-      state.matches.push({ id: "m_" + Date.now(), home, away, result: "" });
-      document.getElementById("homeInput").value = "";
-      document.getElementById("awayInput").value = "";
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    async function setMatchResult(matchId, resVal) {
-      const match = state.matches.find(m => m.id === matchId);
-      if (!match) return;
-      match.result = resVal;
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    async function deleteMatch(matchId) {
-      state.matches = state.matches.filter(m => m.id !== matchId);
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    async function resetWeekPredictions() {
-      if (!confirm("Bu haftaki tüm tahminler silinsin mi?")) return;
-      state.predictions = {};
-      draftPicks = {};
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    function renderAdminMatches() {
-      const el = document.getElementById("adminMatchesList");
-      el.innerHTML = state.matches.map(m => `
-        <div class="match-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span>${m.home} vs ${m.away}</span>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <select onchange="setMatchResult('${m.id}', this.value)">
-              <option value="" ${m.result === "" ? "selected" : ""}>Sonuç Yok</option>
-              <option value="1" ${m.result === "1" ? "selected" : ""}>1 (Ev)</option>
-              <option value="X" ${m.result === "X" ? "selected" : ""}>X (Berabere)</option>
-              <option value="2" ${m.result === "2" ? "selected" : ""}>2 (Dep)</option>
-            </select>
-            <button class="danger" onclick="deleteMatch('${m.id}')">Sil</button>
-          </div>
-        </div>
-      `).join("");
-    }
-
-    loadStateFromCloud();
-    setInterval(loadStateFromCloud, 8000);
-  </script>
-</body>
-</html>
+          alert(`${m.home} -${m.away} maç
