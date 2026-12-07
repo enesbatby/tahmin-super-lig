@@ -328,6 +328,12 @@
         <button onclick="addMatch()">Maç Ekle</button>
       </div>
       <div id="adminMatchesList"></div>
+      <h3>Yedekleme (JSON)</h3>
+      <div class="row">
+        <button class="secondary" onclick="downloadBackupJson()">💾 Yedek JSON İndir</button>
+        <button class="secondary" onclick="triggerRestoreJson()">📂 Yedek JSON Geri Yükle</button>
+        <input id="restoreJsonInput" type="file" accept=".json,application/json" class="hidden" onchange="handleRestoreJsonFile(event)" />
+      </div>
       <div class="row" style="margin-top:12px;">
         <button class="danger" onclick="resetWeekPredictions()">Bu Ligin Tahminlerini Sıfırla</button>
         <button class="secondary" onclick="closeAdmin()">Kapat</button>
@@ -539,6 +545,81 @@
       await saveStateToCloud();
       renderAll();
       alert(`"${cleanName}" açıldı. Bu lig için maç ekleyebilirsin.`);
+    }
+
+    function downloadBackupJson() {
+      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+        alert("Yedek indirme yetkisi yalnızca yönetici panelindedir.");
+        return;
+      }
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        state: rootState
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `tahmin_ligi_yedek_${dateStamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function triggerRestoreJson() {
+      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+        alert("Yedek geri yükleme yetkisi yalnızca yönetici panelindedir.");
+        return;
+      }
+      const fileInput = document.getElementById("restoreJsonInput");
+      if (fileInput) {
+        fileInput.value = "";
+        fileInput.click();
+      }
+    }
+
+    async function handleRestoreJsonFile(event) {
+      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+        alert("Yedek geri yükleme yetkisi yalnızca yönetici panelindedir.");
+        return;
+      }
+      const file = event && event.target && event.target.files ? event.target.files[0] : null;
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const candidateState = parsed && parsed.state && Array.isArray(parsed.state.leagues)
+          ? parsed.state
+          : parsed;
+
+        if (!candidateState || (!Array.isArray(candidateState.leagues) && !Array.isArray(candidateState.matches))) {
+          throw new Error("Geçersiz yedek JSON formatı.");
+        }
+
+        const firstConfirm = confirm(`"${file.name}" yedeğindeki veriler mevcut lig ve tahminlerin üzerine yüklensin mi?`);
+        if (!firstConfirm) return;
+
+        const secondConfirm = confirm("Son onay: Bu işlem mevcut veritabanı durumunu seçilen JSON yedeğiyle değiştirecek. Devam edilsin mi?");
+        if (!secondConfirm) return;
+
+        rootState = normalizeRootState(candidateState);
+        draftPicks = {};
+        if (currentPlayer) {
+          const activeLeague = getActiveLeague();
+          const existing = activeLeague.predictions[currentPlayer];
+          draftPicks = existing ? { ...existing } : {};
+        }
+
+        await saveStateToCloud();
+        renderAll();
+        alert("JSON yedeği başarıyla geri yüklendi.");
+      } catch (err) {
+        console.error(err);
+        alert("Yedek yüklenemedi: " + err.message);
+      }
     }
 
     function syncAdminLeagueTitleInput() {
@@ -962,6 +1043,8 @@
           decided: 0,
           correctPercent: 0,
           wrongPercent: 0,
+          crownLeagues: 0,
+          balloonLeagues: 0,
           statusLabel: "Sonuç Bekleniyor",
           statusClass: "status-mid"
         };
@@ -973,6 +1056,9 @@
         const rec = calculateLeagueRecord(lg);
         totalDecidedMatches += rec.decidedMatches;
 
+        const maxCorrectInLeague = rec.decidedMatches > 0 ? Math.max(...rec.list.map(x => x.correct)) : 0;
+        const maxWrongInLeague = rec.decidedMatches > 0 ? Math.max(...rec.list.map(x => x.wrong)) : 0;
+
         rec.list.forEach(item => {
           if (!statsMap[item.name]) {
             statsMap[item.name] = {
@@ -982,6 +1068,8 @@
               decided: 0,
               correctPercent: 0,
               wrongPercent: 0,
+              crownLeagues: 0,
+              balloonLeagues: 0,
               statusLabel: "Sonuç Bekleniyor",
               statusClass: "status-mid"
             };
@@ -989,6 +1077,13 @@
           statsMap[item.name].correct += item.correct;
           statsMap[item.name].wrong += item.wrong;
           statsMap[item.name].decided += item.decided;
+
+          if (rec.decidedMatches > 0 && maxCorrectInLeague > 0 && item.correct === maxCorrectInLeague) {
+            statsMap[item.name].crownLeagues++;
+          }
+          if (rec.decidedMatches > 0 && maxWrongInLeague > 0 && item.wrong === maxWrongInLeague) {
+            statsMap[item.name].balloonLeagues++;
+          }
         });
 
         return {
@@ -1107,6 +1202,7 @@
                   <th>Toplam Yanlış</th>
                   <th>Genel Doğru %</th>
                   <th>Genel Yanlış %</th>
+                  <th>👑 / 🎈 Lig Sayacı</th>
                   <th>Kazanma / Kaybetme Durumu</th>
                 </tr>
               </thead>
@@ -1114,6 +1210,7 @@
                 ${overallList.map((item, idx) => {
                   const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
                   const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+                  const counterText = `👑 ${item.crownLeagues} · 🎈 ${item.balloonLeagues}`;
                   return `
                     <tr>
                       <td><strong>${idx + 1}</strong></td>
@@ -1122,6 +1219,7 @@
                       <td><strong>${item.wrong}</strong></td>
                       <td>${escapeHtml(cText)}</td>
                       <td>${escapeHtml(wText)}</td>
+                      <td><strong>${escapeHtml(counterText)}</strong></td>
                       <td class="${item.statusClass}">${escapeHtml(item.statusLabel)}</td>
                     </tr>
                   `;
@@ -1405,7 +1503,7 @@
       });
 
       const overallTableHtml = `
-        <tr><th colspan="7" style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;text-align:left;">Genel Toplam Doğru / Yanlış Tablosu (Tüm Ligler)</th></tr>
+        <tr><th colspan="8" style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;text-align:left;">Genel Toplam Doğru / Yanlış Tablosu (Tüm Ligler)</th></tr>
         <tr>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Sıra</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Oyuncu</th>
@@ -1413,11 +1511,13 @@
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Toplam Yanlış</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Genel Doğru %</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Genel Yanlış %</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">👑 / 🎈 Lig Sayacı</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Kazanma / Kaybetme Durumu</th>
         </tr>
         ${overall.overallList.map((item, idx) => {
           const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
           const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+          const counterText = `👑 ${item.crownLeagues} · 🎈 ${item.balloonLeagues}`;
           return `
             <tr>
               <td style="text-align:center;border:1px solid #cbd5e1;">${idx + 1}</td>
@@ -1426,6 +1526,7 @@
               <td style="text-align:center;border:1px solid #cbd5e1;">${item.wrong}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(cText)}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(wText)}</td>
+              <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(counterText)}</td>
               <td style="border:1px solid #cbd5e1;">${escapeHtml(item.statusLabel)}</td>
             </tr>
           `;
@@ -1624,8 +1725,17 @@
     }
 
     async function resetWeekPredictions() {
+      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+        alert("Bu işlem yalnızca yönetici panelinden yapılabilir.");
+        return;
+      }
       const league = getActiveLeague();
-      if (!confirm(`"${league.title}" ligindeki tüm tahminler silinsin mi?`)) return;
+      const firstConfirm = confirm(`"${league.title}" ligindeki tüm tahminler silinsin mi?`);
+      if (!firstConfirm) return;
+
+      const secondConfirm = confirm(`2. Onay: "${league.title}" (${league.week}) ligindeki kilitlenmiş tüm tahminler kalıcı olarak sıfırlanacak. Emin misin?`);
+      if (!secondConfirm) return;
+
       league.predictions = {};
       draftPicks = {};
       await saveStateToCloud();
