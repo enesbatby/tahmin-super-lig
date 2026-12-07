@@ -865,7 +865,7 @@
       };
     }
 
-    function applyWinLossLabels(list, decidedCount) {
+    function applyWinLossLabels(list, decidedCount, useFinalLabels) {
       if (!decidedCount || decidedCount <= 0) {
         list.forEach(item => {
           item.statusLabel = "Sonuç Bekleniyor";
@@ -877,17 +877,20 @@
       const maxCorrect = Math.max(...list.map(x => x.correct));
       const maxWrong = Math.max(...list.map(x => x.wrong));
 
+      const winLabel = useFinalLabels ? "Kazanan" : "Kazanma Avantajı (En Çok Doğru)";
+      const lossLabel = useFinalLabels ? "Kaybeden" : "Kaybetme Riski (En Çok Yanlış)";
+
       list.forEach(item => {
         const isBestCorrect = maxCorrect > 0 && item.correct === maxCorrect;
         const isMostWrong = maxWrong > 0 && item.wrong === maxWrong;
         if (isBestCorrect && isMostWrong) {
-          item.statusLabel = "En Çok Doğru / En Çok Yanlış";
+          item.statusLabel = `${winLabel} / ${lossLabel}`;
           item.statusClass = "status-loss";
         } else if (isBestCorrect) {
-          item.statusLabel = "Kazanma Avantajı (En Çok Doğru)";
+          item.statusLabel = winLabel;
           item.statusClass = "status-win";
         } else if (isMostWrong) {
-          item.statusLabel = "Kaybetme Riski (En Çok Yanlış)";
+          item.statusLabel = lossLabel;
           item.statusClass = "status-loss";
         } else {
           item.statusLabel = "Orta Sıra";
@@ -945,7 +948,7 @@
         return a.name.localeCompare(b.name, "tr");
       });
 
-      applyWinLossLabels(list, decidedMatches);
+      applyWinLossLabels(list, decidedMatches, Boolean(league.completed));
       return { list, decidedMatches };
     }
 
@@ -1010,7 +1013,7 @@
         return a.name.localeCompare(b.name, "tr");
       });
 
-      applyWinLossLabels(overallList, totalDecidedMatches);
+      applyWinLossLabels(overallList, totalDecidedMatches, true);
 
       return {
         perLeague,
