@@ -677,9 +677,12 @@
         document.getElementById("activePlayerName").textContent = currentPlayer;
         const isLocked = Boolean(league.predictions[currentPlayer]);
         document.getElementById("lockBadge").textContent = isLocked ? "Kilitlendi (Değiştirilemez)" : "Tahmin Bekleniyor";
-        document.getElementById("predictionCard").classList.remove("hidden");
+        const showPredictionCard = !isLocked;
+        document.getElementById("predictionCard").classList.toggle("hidden", !showPredictionCard);
         document.getElementById("submitPicksBtn").classList.toggle("hidden", isLocked);
-        renderMatches();
+        if (showPredictionCard) {
+          renderMatches();
+        }
       } else {
         document.getElementById("loginBox").classList.remove("hidden");
         document.getElementById("activeUserBar").classList.add("hidden");
