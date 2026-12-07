@@ -838,11 +838,57 @@
       const playerDivergence = {};
       const soloMatchesByPlayer = {};
       const pairwiseDiffCounts = {};
+      const upsetHitsByPlayer = {};
+      const upsetMatchesByPlayer = {};
+      const drawHitsByPlayer = {};
 
       league.players.forEach(p => {
         playerDivergence[p.name] = { count: 0, evaluated: 0, percent: 0, pairwiseDiffTotal: 0, piePercent: 0 };
         soloMatchesByPlayer[p.name] = [];
         pairwiseDiffCounts[p.name] = 0;
+        upsetHitsByPlayer[p.name] = 0;
+        upsetMatchesByPlayer[p.name] = [];
+        drawHitsByPlayer[p.name] = 0;
+      });
+
+      let decidedDrawMatches = 0;
+
+      league.matches.forEach(m => {
+        if (m.result === "X") {
+          decidedDrawMatches++;
+          league.players.forEach(p => {
+            const preds = league.predictions[p.name] || {};
+            if (preds[m.id] === "X") {
+              drawHitsByPlayer[p.name]++;
+            }
+          });
+        }
+
+        if (m.result) {
+          const allPicksForMatch = league.players
+            .map(p => ({ name: p.name, val: (league.predictions[p.name] || {})[m.id] }))
+            .filter(entry => Boolean(entry.val));
+
+          if (allPicksForMatch.length >= 2) {
+            const resFreq = {};
+            allPicksForMatch.forEach(entry => {
+              resFreq[entry.val] = (resFreq[entry.val] || 0) + 1;
+            });
+            const distinctResChoices = Object.keys(resFreq).length;
+            const winningCount = resFreq[m.result] || 0;
+            const minCount = Math.min(...Object.values(resFreq));
+            const matchLabel = `${m.home.slice(0,6)}-${m.away.slice(0,6)}`;
+
+            if (distinctResChoices > 1 && winningCount > 0 && winningCount === minCount) {
+              allPicksForMatch.forEach(entry => {
+                if (entry.val === m.result) {
+                  upsetHitsByPlayer[entry.name]++;
+                  upsetMatchesByPlayer[entry.name].push(`${matchLabel} (${m.result}, ${winningCount} kişi)`);
+                }
+              });
+            }
+          }
+        }
       });
 
       if (lockedPlayers.length < 2 || league.matches.length === 0) {
@@ -852,7 +898,11 @@
           percent: 0,
           playerDivergence,
           soloMatchesByPlayer,
-          totalPairwiseDiffs: 0
+          totalPairwiseDiffs: 0,
+          upsetHitsByPlayer,
+          upsetMatchesByPlayer,
+          drawHitsByPlayer,
+          decidedDrawMatches
         };
       }
 
@@ -922,7 +972,50 @@
         percent,
         playerDivergence,
         soloMatchesByPlayer,
-        totalPairwiseDiffs
+        totalPairwiseDiffs,
+        upsetHitsByPlayer,
+        upsetMatchesByPlayer,
+        drawHitsByPlayer,
+        decidedDrawMatches
+      };
+    }
+
+    function getUpsetMastersSummary(league, divStats) {
+      const hitsMap = (divStats && divStats.upsetHitsByPlayer) || {};
+      const entries = league.players
+        .map(p => ({
+          name: p.name,
+          hits: hitsMap[p.name] || 0,
+          matches: (divStats && divStats.upsetMatchesByPlayer && divStats.upsetMatchesByPlayer[p.name]) || []
+        }))
+        .filter(item => item.hits > 0);
+
+      if (entries.length === 0) return null;
+      const maxHits = Math.max(...entries.map(item => item.hits));
+      const topPlayers = entries.filter(item => item.hits === maxHits);
+      return {
+        names: topPlayers.map(item => item.name),
+        hits: maxHits,
+        allEntries: entries.sort((a, b) => b.hits - a.hits)
+      };
+    }
+
+    function getDrawMastersSummary(league, divStats) {
+      const drawMap = (divStats && divStats.drawHitsByPlayer) || {};
+      const entries = league.players
+        .map(p => ({
+          name: p.name,
+          draws: drawMap[p.name] || 0
+        }))
+        .filter(item => item.draws > 0);
+
+      if (entries.length === 0) return null;
+      const maxDraws = Math.max(...entries.map(item => item.draws));
+      const topPlayers = entries.filter(item => item.draws === maxDraws);
+      return {
+        names: topPlayers.map(item => item.name),
+        draws: maxDraws,
+        allEntries: entries.sort((a, b) => b.draws - a.draws)
       };
     }
 
@@ -1045,16 +1138,21 @@
           wrongPercent: 0,
           crownLeagues: 0,
           balloonLeagues: 0,
+          upsetHits: 0,
+          drawHits: 0,
           statusLabel: "Sonuç Bekleniyor",
           statusClass: "status-mid"
         };
       });
 
       let totalDecidedMatches = 0;
+      let totalDrawMatches = 0;
 
       const perLeague = rootState.leagues.map(lg => {
         const rec = calculateLeagueRecord(lg);
+        const div = calculateDivergenceStats(lg);
         totalDecidedMatches += rec.decidedMatches;
+        totalDrawMatches += div.decidedDrawMatches;
 
         const maxCorrectInLeague = rec.decidedMatches > 0 ? Math.max(...rec.list.map(x => x.correct)) : 0;
         const maxWrongInLeague = rec.decidedMatches > 0 ? Math.max(...rec.list.map(x => x.wrong)) : 0;
@@ -1070,6 +1168,8 @@
               wrongPercent: 0,
               crownLeagues: 0,
               balloonLeagues: 0,
+              upsetHits: 0,
+              drawHits: 0,
               statusLabel: "Sonuç Bekleniyor",
               statusClass: "status-mid"
             };
@@ -1077,6 +1177,8 @@
           statsMap[item.name].correct += item.correct;
           statsMap[item.name].wrong += item.wrong;
           statsMap[item.name].decided += item.decided;
+          statsMap[item.name].upsetHits += (div.upsetHitsByPlayer[item.name] || 0);
+          statsMap[item.name].drawHits += (div.drawHitsByPlayer[item.name] || 0);
 
           if (rec.decidedMatches > 0 && maxCorrectInLeague > 0 && item.correct === maxCorrectInLeague) {
             statsMap[item.name].crownLeagues++;
@@ -1096,9 +1198,14 @@
         };
       });
 
+      const maxOverallUpset = Math.max(0, ...Object.values(statsMap).map(x => x.upsetHits));
+      const maxOverallDraw = Math.max(0, ...Object.values(statsMap).map(x => x.drawHits));
+
       const overallList = Object.values(statsMap).map(item => {
         item.correctPercent = item.decided > 0 ? Math.round((item.correct / item.decided) * 100) : 0;
         item.wrongPercent = item.decided > 0 ? Math.round((item.wrong / item.decided) * 100) : 0;
+        item.isUpsetMaster = maxOverallUpset > 0 && item.upsetHits === maxOverallUpset;
+        item.isDrawMaster = maxOverallDraw > 0 && item.drawHits === maxOverallDraw;
         return item;
       });
 
@@ -1114,6 +1221,9 @@
         perLeague,
         overallList,
         totalDecidedMatches,
+        totalDrawMatches,
+        maxOverallUpset,
+        maxOverallDraw,
         leagueCount: rootState.leagues.length
       };
     }
@@ -1172,7 +1282,7 @@
       const box = document.getElementById("overallStandingsContainer");
       if (!box) return;
 
-      const { perLeague, overallList, totalDecidedMatches, leagueCount } = calculateOverallStandings();
+      const { perLeague, overallList, totalDecidedMatches, totalDrawMatches, leagueCount } = calculateOverallStandings();
       const activeLeagues = perLeague.filter(lg => !lg.completed);
       const completedLeagues = perLeague.filter(lg => lg.completed);
 
@@ -1190,7 +1300,7 @@
         <div class="league-breakdown-box" style="border-color:#475569;">
           <div class="league-breakdown-title">
             <strong>Genel Toplam Doğru / Yanlış Tablosu (${leagueCount} Lig)</strong>
-            <span class="badge">${totalDecidedMatches} toplam sonuçlu maç</span>
+            <span class="badge">${totalDecidedMatches} toplam sonuçlu maç · ${totalDrawMatches} beraberlik (X)</span>
           </div>
           <div class="table-wrap">
             <table>
@@ -1203,6 +1313,8 @@
                   <th>Genel Doğru %</th>
                   <th>Genel Yanlış %</th>
                   <th>👑 / 🎈 Lig Sayacı</th>
+                  <th>⚡ Ters Köşe</th>
+                  <th>🤝 X Tutturma</th>
                   <th>Kazanma / Kaybetme Durumu</th>
                 </tr>
               </thead>
@@ -1211,6 +1323,12 @@
                   const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
                   const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
                   const counterText = `👑 ${item.crownLeagues} · 🎈 ${item.balloonLeagues}`;
+                  const upsetCell = item.upsetHits > 0
+                    ? `${item.upsetHits}${item.isUpsetMaster ? " · ⚡ Ters Köşe Ustası" : ""}`
+                    : "0";
+                  const drawCell = item.drawHits > 0
+                    ? `${item.drawHits}${item.isDrawMaster ? " · 🤝 X Ustası" : ""}`
+                    : "0";
                   return `
                     <tr>
                       <td><strong>${idx + 1}</strong></td>
@@ -1220,6 +1338,8 @@
                       <td>${escapeHtml(cText)}</td>
                       <td>${escapeHtml(wText)}</td>
                       <td><strong>${escapeHtml(counterText)}</strong></td>
+                      <td class="${item.isUpsetMaster ? "status-win" : ""}">${escapeHtml(upsetCell)}</td>
+                      <td class="${item.isDrawMaster ? "status-win" : ""}">${escapeHtml(drawCell)}</td>
                       <td class="${item.statusClass}">${escapeHtml(item.statusLabel)}</td>
                     </tr>
                   `;
@@ -1399,6 +1519,8 @@
       const maxWrong = Math.max(0, ...Object.values(wrongCounts));
       const losers = league.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
       const divStats = calculateDivergenceStats(league);
+      const upsetSummary = getUpsetMastersSummary(league, divStats);
+      const drawSummary = getDrawMastersSummary(league, divStats);
       const highestRisk = getHighestRiskSummary(league, divStats);
       const overall = calculateOverallStandings();
 
@@ -1437,6 +1559,14 @@
       const soloSummaryText = soloLines.length > 0
         ? soloLines.map(entry => `${entry.name}: ${entry.items.join(", ")}`).join(" | ")
         : "Şu an tek başına farklı oynanan maç yok.";
+
+      const upsetSummaryText = upsetSummary
+        ? `${upsetSummary.names.join(", ")} (${upsetSummary.hits} ters köşe) — Detay: ${upsetSummary.allEntries.map(e => `${e.name}: ${e.hits} (${e.matches.join(", ")})`).join(" | ")}`
+        : "Henüz sonuçlanmış ters köşe tahmini bulunmuyor.";
+
+      const drawSummaryText = drawSummary
+        ? `${drawSummary.names.join(", ")} (${drawSummary.draws} X) — Detay: ${drawSummary.allEntries.map(e => `${e.name}: ${e.draws}`).join(", ")}`
+        : "Henüz sonuçlanmış beraberlik (X) tahmini bulunmuyor.";
 
       const highestRiskText = highestRisk
         ? `${highestRisk.names.join(", ")} (%${highestRisk.piePercent} pasta payı, ${highestRisk.diffTotal} ikili ayrışma)`
@@ -1503,7 +1633,7 @@
       });
 
       const overallTableHtml = `
-        <tr><th colspan="8" style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;text-align:left;">Genel Toplam Doğru / Yanlış Tablosu (Tüm Ligler)</th></tr>
+        <tr><th colspan="10" style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;text-align:left;">Genel Toplam Doğru / Yanlış Tablosu (Tüm Ligler)</th></tr>
         <tr>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Sıra</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Oyuncu</th>
@@ -1512,12 +1642,20 @@
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Genel Doğru %</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Genel Yanlış %</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">👑 / 🎈 Lig Sayacı</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">⚡ Ters Köşe</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">🤝 X Tutturma</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Kazanma / Kaybetme Durumu</th>
         </tr>
         ${overall.overallList.map((item, idx) => {
           const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
           const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
           const counterText = `👑 ${item.crownLeagues} · 🎈 ${item.balloonLeagues}`;
+          const upsetCell = item.upsetHits > 0
+            ? `${item.upsetHits}${item.isUpsetMaster ? " · ⚡ Ters Köşe Ustası" : ""}`
+            : "0";
+          const drawCell = item.drawHits > 0
+            ? `${item.drawHits}${item.isDrawMaster ? " · 🤝 X Ustası" : ""}`
+            : "0";
           return `
             <tr>
               <td style="text-align:center;border:1px solid #cbd5e1;">${idx + 1}</td>
@@ -1527,6 +1665,8 @@
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(cText)}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(wText)}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(counterText)}</td>
+              <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(upsetCell)}</td>
+              <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(drawCell)}</td>
               <td style="border:1px solid #cbd5e1;">${escapeHtml(item.statusLabel)}</td>
             </tr>
           `;
@@ -1551,6 +1691,12 @@
             </tr>
             <tr>
               <td colspan="${totalCols}" style="border:1px solid #cbd5e1;background:#f8fafc;"><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong> ${escapeHtml(soloSummaryText)}</td>
+            </tr>
+            <tr>
+              <td colspan="${totalCols}" style="border:1px solid #cbd5e1;background:#f8fafc;"><strong>⚡ Ters Köşe Ustası:</strong> ${escapeHtml(upsetSummaryText)}</td>
+            </tr>
+            <tr>
+              <td colspan="${totalCols}" style="border:1px solid #cbd5e1;background:#f8fafc;"><strong>🤝 Beraberlik (X) Ustası:</strong> ${escapeHtml(drawSummaryText)}</td>
             </tr>
             <tr>
               <td colspan="${totalCols}" style="border:1px solid #cbd5e1;background:#f8fafc;"><strong>En Yüksek Kaybetme İhtimali:</strong> ${escapeHtml(highestRiskText)}</td>
@@ -1610,6 +1756,8 @@
       const maxWrong = Math.max(0, ...Object.values(wrongCounts));
       const losers = league.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
       const divStats = calculateDivergenceStats(league);
+      const upsetSummary = getUpsetMastersSummary(league, divStats);
+      const drawSummary = getDrawMastersSummary(league, divStats);
       const highestRisk = getHighestRiskSummary(league, divStats);
 
       let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${league.matches.map(m => `<th>${escapeHtml(m.home.slice(0,6))}-${escapeHtml(m.away.slice(0,6))}</th>`).join("")}<th>Yanlış</th><th>Kaybetme İhtimali</th></tr></thead><tbody>`;
@@ -1643,6 +1791,19 @@
       } else {
         html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> En az 2 oyuncu tahminini kilitlediğinde hesaplanır.</div>`;
       }
+
+      if (upsetSummary) {
+        html += `<div><strong>⚡ Ters Köşe Ustası:</strong> ${escapeHtml(upsetSummary.names.join(", "))} (${upsetSummary.hits} ters köşe) — ${escapeHtml(upsetSummary.allEntries.map(e => `${e.name}: ${e.hits} (${e.matches.join(", ")})`).join(" | "))}</div>`;
+      } else {
+        html += `<div><strong>⚡ Ters Köşe Ustası:</strong> Henüz sonuçlanmış ters köşe tahmini bulunmuyor.</div>`;
+      }
+
+      if (drawSummary) {
+        html += `<div><strong>🤝 Beraberlik (X) Ustası:</strong> ${escapeHtml(drawSummary.names.join(", "))} (${drawSummary.draws} X) — ${escapeHtml(drawSummary.allEntries.map(e => `${e.name}: ${e.draws}`).join(", "))}</div>`;
+      } else {
+        html += `<div><strong>🤝 Beraberlik (X) Ustası:</strong> Henüz sonuçlanmış beraberlik (X) tahmini bulunmuyor.</div>`;
+      }
+
       if (highestRisk) {
         html += `<div><strong>En Yüksek Kaybetme İhtimali:</strong> ${escapeHtml(highestRisk.names.join(", "))} (%${highestRisk.piePercent} pasta payı, ${highestRisk.diffTotal} ikili ayrışma)</div>`;
       }
