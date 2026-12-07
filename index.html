@@ -404,3 +404,315 @@
       let divergentCount = 0;
 
       state.matches.forEach(m => {
+        const freq = {};
+        let count = 0;
+        lockedPlayers.forEach(p => {
+          const val = state.predictions[p.name][m.id];
+          if (val) {
+            freq[val] = (freq[val] || 0) + 1;
+            count++;
+          }
+        });
+
+        if (count >= 2) {
+          evaluated++;
+          const distinctValues = Object.keys(freq);
+          if (distinctValues.length > 1) divergentCount++;
+
+          const maxFreq = Math.max(...Object.values(freq));
+          const matchLabel = `${m.home.slice(0,6)}-${m.away.slice(0,6)}`;
+
+          lockedPlayers.forEach(p => {
+            const val = state.predictions[p.name][m.id];
+            if (val) {
+              playerDivergence[p.name].evaluated++;
+              if (distinctValues.length > 1 && freq[val] < maxFreq) {
+                playerDivergence[p.name].count++;
+              }
+              if (distinctValues.length > 1 && freq[val] === 1) {
+                soloMatchesByPlayer[p.name].push(`${matchLabel} (${val})`);
+              }
+            }
+          });
+
+          for (let i = 0; i < lockedPlayers.length; i++) {
+            for (let j = i + 1; j < lockedPlayers.length; j++) {
+              const pA = lockedPlayers[i].name;
+              const pB = lockedPlayers[j].name;
+              const valA = state.predictions[pA][m.id];
+              const valB = state.predictions[pB][m.id];
+              if (valA && valB && valA !== valB) {
+                pairwiseDiffCounts[pA]++;
+                pairwiseDiffCounts[pB]++;
+              }
+            }
+          }
+        }
+      });
+
+      const totalPairwiseDiffs = Object.values(pairwiseDiffCounts).reduce((acc, v) => acc + v, 0);
+
+      state.players.forEach(p => {
+        const info = playerDivergence[p.name];
+        info.percent = info.evaluated > 0 ? Math.round((info.count / info.evaluated) * 100) : 0;
+        info.pairwiseDiffTotal = pairwiseDiffCounts[p.name];
+        info.piePercent = totalPairwiseDiffs > 0 ? Math.round((info.pairwiseDiffTotal / totalPairwiseDiffs) * 100) : 0;
+      });
+
+      const percent = evaluated > 0 ? Math.round((divergentCount / evaluated) * 100) : 0;
+      return {
+        evaluated,
+        divergentCount,
+        percent,
+        playerDivergence,
+        soloMatchesByPlayer,
+        totalPairwiseDiffs
+      };
+    }
+
+    function getHighestRiskSummary(divStats) {
+      if (!divStats || divStats.totalPairwiseDiffs === 0) return null;
+      const entries = state.players
+        .map(p => ({
+          name: p.name,
+          diffTotal: divStats.playerDivergence[p.name].pairwiseDiffTotal,
+          piePercent: divStats.playerDivergence[p.name].piePercent
+        }))
+        .filter(item => item.diffTotal > 0);
+
+      if (entries.length === 0) return null;
+      const topScore = Math.max(...entries.map(item => item.diffTotal));
+      const topPlayers = entries.filter(item => item.diffTotal === topScore);
+      return {
+        names: topPlayers.map(item => item.name),
+        piePercent: topPlayers[0].piePercent,
+        diffTotal: topScore
+      };
+    }
+
+    function polarToCartesian(cx, cy, r, angleDeg) {
+      const rad = ((angleDeg - 90) * Math.PI) / 180.0;
+      return {
+        x: cx + r * Math.cos(rad),
+        y: cy + r * Math.sin(rad)
+      };
+    }
+
+    function describePieSlice(cx, cy, r, startAngle, endAngle) {
+      const start = polarToCartesian(cx, cy, r, endAngle);
+      const end = polarToCartesian(cx, cy, r, startAngle);
+      const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
+      return [
+        "M", cx, cy,
+        "L", start.x, start.y,
+        "A", r, r, 0, largeArcFlag, 0, end.x, end.y,
+        "Z"
+      ].join(" ");
+    }
+
+    function buildRiskPieChartHtml(divStats) {
+      const slicesData = state.players
+        .map((p, idx) => ({
+          name: p.name,
+          diffTotal: divStats.playerDivergence[p.name].pairwiseDiffTotal,
+          piePercent: divStats.playerDivergence[p.name].piePercent,
+          color: PIE_COLORS[idx % PIE_COLORS.length]
+        }))
+        .filter(item => item.diffTotal > 0);
+
+      if (divStats.totalPairwiseDiffs === 0 || slicesData.length === 0) {
+        return `<div class="pie-card"><strong>Kaybetme İhtimali Pasta Grafiği</strong><div class="status" style="margin-top:6px; margin-bottom:0;">İkili ayrışma oluştuğunda pasta dilimi yüzdeleri burada görünür.</div></div>`;
+      }
+
+      let currentAngle = 0;
+      const svgPaths = slicesData.map(item => {
+        const sweep = (item.diffTotal / divStats.totalPairwiseDiffs) * 360;
+        const startAngle = currentAngle;
+        const endAngle = currentAngle + sweep;
+        currentAngle = endAngle;
+
+        if (sweep >= 359.99) {
+          return `<circle cx="105" cy="105" r="95" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${item.name}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></circle>`;
+        }
+        const d = describePieSlice(105, 105, 95, startAngle, endAngle);
+        return `<path d="${d}" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${item.name}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></path>`;
+      }).join("");
+
+      const legendHtml = slicesData
+        .sort((a, b) => b.diffTotal - a.diffTotal)
+        .map(item => `
+          <div class="pie-legend-item">
+            <span style="display:flex; align-items:center; gap:8px;">
+              <span class="pie-dot" style="background:${item.color};"></span>
+              <strong>${item.name}</strong>
+            </span>
+            <span><strong>%${item.piePercent}</strong> <span class="status" style="margin:0;">(${item.diffTotal} ayrışma)</span></span>
+          </div>
+        `).join("");
+
+      return `
+        <div class="pie-card">
+          <strong>Kaybetme İhtimali Pasta Grafiği (İkili Ayrışma Payı)</strong>
+          <div class="pie-layout">
+            <div class="pie-svg-wrap">
+              <svg viewBox="0 0 210 210" role="img" aria-label="Kaybetme ihtimali pasta grafiği">
+                ${svgPaths}
+              </svg>
+            </div>
+            <div class="pie-legend">${legendHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGroupSection() {
+      const canSee = Boolean(currentPlayer && state.predictions[currentPlayer]);
+      document.getElementById("groupLockNotice").classList.toggle("hidden", canSee);
+      const box = document.getElementById("groupTableContainer");
+      box.classList.toggle("hidden", !canSee);
+      if (!canSee) return;
+
+      const prevWrap = document.getElementById("groupTableWrap");
+      const prevScroll = prevWrap ? prevWrap.scrollLeft : 0;
+
+      const wrongCounts = {};
+      state.players.forEach(p => {
+        const picks = state.predictions[p.name] || {};
+        let wrong = 0;
+        state.matches.forEach(m => {
+          if (m.result && picks[m.id] && picks[m.id] !== m.result) wrong++;
+        });
+        wrongCounts[p.name] = wrong;
+      });
+
+      const maxWrong = Math.max(0, ...Object.values(wrongCounts));
+      const losers = state.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
+      const divStats = calculateDivergenceStats();
+      const highestRisk = getHighestRiskSummary(divStats);
+
+      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th><th>Kaybetme İhtimali</th></tr></thead><tbody>`;
+      state.players.forEach(p => {
+        const picks = state.predictions[p.name];
+        const pDiv = divStats.playerDivergence[p.name];
+        const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
+        html += `<tr><td><strong>${p.name}</strong></td>`;
+        state.matches.forEach(m => {
+          const cellVal = picks ? (picks[m.id] || "-") : "Gizli";
+          html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${cellVal}</td>`;
+        });
+        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${ihtimalText}</td></tr>`;
+      });
+      html += `</tbody></table></div>`;
+
+      html += `<div class="summary-box">`;
+      if (divStats.evaluated > 0) {
+        html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> %${divStats.percent} (${divStats.evaluated} maçın ${divStats.divergentCount} tanesinde farklı tahmin yapıldı)</div>`;
+        const soloLines = state.players
+          .map(p => ({ name: p.name, items: divStats.soloMatchesByPlayer[p.name] || [] }))
+          .filter(entry => entry.items.length > 0);
+
+        if (soloLines.length > 0) {
+          html += `<div><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong><ul class="solo-list">${
+            soloLines.map(entry => `<li><strong>${entry.name}:</strong> ${entry.items.join(", ")}</li>`).join("")
+          }</ul></div>`;
+        } else {
+          html += `<div><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong> Şu an tek başına farklı oynanan maç yok.</div>`;
+        }
+      } else {
+        html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> En az 2 oyuncu tahminini kilitlediğinde hesaplanır.</div>`;
+      }
+      if (highestRisk) {
+        html += `<div><strong>En Yüksek Kaybetme İhtimali:</strong> ${highestRisk.names.join(", ")} (%${highestRisk.piePercent} pasta payı, ${highestRisk.diffTotal} ikili ayrışma)</div>`;
+      }
+      if (losers.length > 0) {
+        html += `<div><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${losers.join(", ")}</div>`;
+      }
+      html += `</div>`;
+
+      html += buildRiskPieChartHtml(divStats);
+
+      box.innerHTML = html;
+
+      const nextWrap = document.getElementById("groupTableWrap");
+      if (nextWrap && prevScroll > 0) {
+        nextWrap.scrollLeft = prevScroll;
+      }
+    }
+
+    function openAdmin() {
+      const pin = prompt("Yönetici PIN kodu:");
+      if (pin !== ADMIN_PIN) {
+        alert("Yönetici PIN kodu hatalı.");
+        return;
+      }
+      document.getElementById("adminCard").classList.remove("hidden");
+    }
+
+    function closeAdmin() {
+      document.getElementById("adminCard").classList.add("hidden");
+    }
+
+    async function saveWeek() {
+      const val = document.getElementById("weekInput").value.trim();
+      if (!val) return;
+      state.week = val;
+      await saveStateToCloud();
+      renderAll();
+    }
+
+    async function addMatch() {
+      const home = document.getElementById("homeInput").value.trim();
+      const away = document.getElementById("awayInput").value.trim();
+      if (!home || !away) return;
+      state.matches.push({ id: "m_" + Date.now(), home, away, result: "" });
+      document.getElementById("homeInput").value = "";
+      document.getElementById("awayInput").value = "";
+      await saveStateToCloud();
+      renderAll();
+    }
+
+    async function setMatchResult(matchId, resVal) {
+      const match = state.matches.find(m => m.id === matchId);
+      if (!match) return;
+      match.result = resVal;
+      await saveStateToCloud();
+      renderAll();
+    }
+
+    async function deleteMatch(matchId) {
+      state.matches = state.matches.filter(m => m.id !== matchId);
+      await saveStateToCloud();
+      renderAll();
+    }
+
+    async function resetWeekPredictions() {
+      if (!confirm("Bu haftaki tüm tahminler silinsin mi?")) return;
+      state.predictions = {};
+      draftPicks = {};
+      await saveStateToCloud();
+      renderAll();
+    }
+
+    function renderAdminMatches() {
+      const el = document.getElementById("adminMatchesList");
+      el.innerHTML = state.matches.map(m => `
+        <div class="match-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span>${m.home} vs ${m.away}</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <select onchange="setMatchResult('${m.id}', this.value)">
+              <option value="" ${m.result === "" ? "selected" : ""}>Sonuç Yok</option>
+              <option value="1" ${m.result === "1" ? "selected" : ""}>1 (Ev)</option>
+              <option value="X" ${m.result === "X" ? "selected" : ""}>X (Berabere)</option>
+              <option value="2" ${m.result === "2" ? "selected" : ""}>2 (Dep)</option>
+            </select>
+            <button class="danger" onclick="deleteMatch('${m.id}')">Sil</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    loadStateFromCloud();
+    setInterval(loadStateFromCloud, 8000);
+  </script>
+</body>
+</html>
