@@ -12,6 +12,19 @@
     h1, h2, h3 { margin-top: 0; }
     .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
     .section-head h2 { margin-bottom: 0; }
+    .league-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+    }
+    .league-bar label { font-size: 13px; font-weight: 600; color: #cbd5e1; }
+    .league-bar select { flex: 1; min-width: 200px; padding: 8px 10px; font-size: 13px; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
     .user-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     input, select, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; font-size: 14px; }
@@ -23,6 +36,8 @@
     button.danger { background: #dc2626; }
     button.export-btn { background: #2563eb; padding: 8px 12px; font-size: 13px; }
     button.export-btn:hover { background: #1d4ed8; }
+    button.new-league-btn { background: #0284c7; padding: 8px 12px; font-size: 13px; }
+    button.new-league-btn:hover { background: #0369a1; }
     .match-box { background: #0f172a; padding: 12px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #334155; }
     .picks { display: flex; gap: 8px; margin-top: 8px; }
     .picks button { flex: 1; background: #1e293b; border: 1px solid #475569; }
@@ -149,13 +164,19 @@
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <div>
-          <h1>Süper Lig Tahmin Ligi</h1>
+          <h1 id="mainTitle">Süper Lig Tahmin Ligi</h1>
           <div id="syncStatus" class="status">Veritabanı durumu kontrol ediliyor...</div>
         </div>
         <button class="secondary" onclick="openAdmin()">⚙️ Yönetici</button>
       </div>
 
-      <div id="loginBox">
+      <div class="league-bar">
+        <label for="leagueSelect">Aktif Lig:</label>
+        <select id="leagueSelect" onchange="switchLeague(this.value)"></select>
+        <button class="new-league-btn" onclick="createNewLeague()">+ Yeni Lig Aç</button>
+      </div>
+
+      <div id="loginBox" style="margin-top:12px;">
         <div class="row">
           <select id="playerSelect"></select>
           <input id="pinInput" type="password" placeholder="PIN kodun" maxlength="6" />
@@ -163,7 +184,7 @@
         </div>
       </div>
 
-      <div id="activeUserBar" class="user-bar hidden">
+      <div id="activeUserBar" class="user-bar hidden" style="margin-top:12px;">
         <div>Aktif Oyuncu: <strong id="activePlayerName"></strong> <span id="lockBadge" class="badge"></span></div>
         <button class="secondary" onclick="logoutPlayer()">Çıkış</button>
       </div>
@@ -185,7 +206,11 @@
     </div>
 
     <div id="adminCard" class="card hidden">
-      <h2>Yönetici Paneli</h2>
+      <h2>Yönetici Paneli (<span id="adminLeagueName"></span>)</h2>
+      <div class="row">
+        <input id="leagueTitleInput" placeholder="Lig başlığı (ör: Şampiyonlar Ligi Tahmin Ligi)" />
+        <button onclick="saveLeagueTitle()">Lig Başlığını Kaydet</button>
+      </div>
       <div class="row">
         <input id="weekInput" placeholder="Hafta adı (ör: 15. Hafta)" />
         <button onclick="saveWeek()">Haftayı Kaydet</button>
@@ -198,7 +223,7 @@
       </div>
       <div id="adminMatchesList"></div>
       <div class="row" style="margin-top:12px;">
-        <button class="danger" onclick="resetWeekPredictions()">Bu Haftanın Tahminlerini Sıfırla</button>
+        <button class="danger" onclick="resetWeekPredictions()">Bu Ligin Tahminlerini Sıfırla</button>
         <button class="secondary" onclick="closeAdmin()">Kapat</button>
       </div>
     </div>
@@ -210,43 +235,81 @@
     const STATE_ROW_ID = "aktif_lig";
     const ADMIN_PIN = "1122";
 
-    const DEFAULT_STATE = {
-      week: "Bu Haftanın Maçları",
-      players: [
-        { name: "Mecit TARKAN", pin: "1905" },
-        { name: "Sabri KAMIŞ", pin: "2525" },
-        { name: "Onur ALTINKAYA", pin: "0303" },
-        { name: "Enes Melih BATIBAY", pin: "1453" },
-        { name: "Yunus Emre ÇANKAYA", pin: "1995" },
-        { name: "Serkan DİL", pin: "1122" }
-      ],
-      matches: [
-        { id: "m1", home: "Viking", away: "Feyennord", result: "" },
-        { id: "m2", home: "Villareal", away: "Sabah", result: "" },
-        { id: "m3", home: "Aston Villa", away: "Paris St Germain", result: "" },
-        { id: "m4", home: "Barcelona", away: "Manchester City", result: "" },
-        { id: "m5", home: "Bayern Münih", away: "Slavia Prag", result: "" },
-        { id: "m6", home: "Manchester United", away: "Leipzig", result: "" },
-        { id: "m7", home: "Napoli", away: "Club Brugge", result: "" },
-        { id: "m8", home: "Roma", away: "Sporting CP", result: "" },
-        { id: "m9", home: "AEK Athens", away: "Galatasaray", result: "" },
-        { id: "m10", home: "Real Betis", away: "Como", result: "" },
-        { id: "m11", home: "S.Bratislava", away: "Shaktar", result: "" },
-        { id: "m12", home: "Arsenal", away: "Real Madrid", result: "" },
-        { id: "m13", home: "Dortmund", away: "İnter", result: "" },
-        { id: "m14", home: "Lens", away: "Bodo/Glimt", result: "" },
-        { id: "m15", home: "Liverpool", away: "Porto", result: "" },
-        { id: "m16", home: "PSV", away: "Athletico Madrid", result: "" },
-        { id: "m17", home: "Stuttgart", away: "Lille", result: "" }
-      ],
-      predictions: {}
-    };
+    const DEFAULT_PLAYERS = [
+      { name: "Mecit TARKAN", pin: "1905" },
+      { name: "Sabri KAMIŞ", pin: "2525" },
+      { name: "Onur ALTINKAYA", pin: "0303" },
+      { name: "Enes Melih BATIBAY", pin: "1453" },
+      { name: "Yunus Emre ÇANKAYA", pin: "1995" },
+      { name: "Serkan DİL", pin: "1122" }
+    ];
+
+    const DEFAULT_MATCHES = [
+      { id: "m1", home: "Viking", away: "Feyennord", result: "" },
+      { id: "m2", home: "Villareal", away: "Sabah", result: "" },
+      { id: "m3", home: "Aston Villa", away: "Paris St Germain", result: "" },
+      { id: "m4", home: "Barcelona", away: "Manchester City", result: "" },
+      { id: "m5", home: "Bayern Münih", away: "Slavia Prag", result: "" },
+      { id: "m6", home: "Manchester United", away: "Leipzig", result: "" },
+      { id: "m7", home: "Napoli", away: "Club Brugge", result: "" },
+      { id: "m8", home: "Roma", away: "Sporting CP", result: "" },
+      { id: "m9", home: "AEK Athens", away: "Galatasaray", result: "" },
+      { id: "m10", home: "Real Betis", away: "Como", result: "" },
+      { id: "m11", home: "S.Bratislava", away: "Shaktar", result: "" },
+      { id: "m12", home: "Arsenal", away: "Real Madrid", result: "" },
+      { id: "m13", home: "Dortmund", away: "İnter", result: "" },
+      { id: "m14", home: "Lens", away: "Bodo/Glimt", result: "" },
+      { id: "m15", home: "Liverpool", away: "Porto", result: "" },
+      { id: "m16", home: "PSV", away: "Athletico Madrid", result: "" },
+      { id: "m17", home: "Stuttgart", away: "Lille", result: "" }
+    ];
+
+    function createLeagueObject(id, title, week, matches, predictions) {
+      return {
+        id,
+        title: title || "Süper Lig Tahmin Ligi",
+        week: week || "Bu Haftanın Maçları",
+        players: structuredClone(DEFAULT_PLAYERS),
+        matches: structuredClone(matches || DEFAULT_MATCHES),
+        predictions: structuredClone(predictions || {})
+      };
+    }
+
+    function normalizeRootState(raw) {
+      if (raw && Array.isArray(raw.leagues) && raw.leagues.length > 0) {
+        const leagues = raw.leagues.map((lg, idx) => createLeagueObject(
+          lg.id || ("lig_" + (idx + 1)),
+          lg.title,
+          lg.week,
+          lg.matches,
+          lg.predictions
+        ));
+        const activeId = leagues.some(l => l.id === raw.activeLeagueId) ? raw.activeLeagueId : leagues[0].id;
+        return { activeLeagueId: activeId, leagues };
+      }
+
+      const migratedLeague = createLeagueObject(
+        "super_lig",
+        raw && raw.title ? raw.title : "Süper Lig Tahmin Ligi",
+        raw && raw.week ? raw.week : "Bu Haftanın Maçları",
+        raw && Array.isArray(raw.matches) && raw.matches.length > 0 ? raw.matches : DEFAULT_MATCHES,
+        raw && raw.predictions && typeof raw.predictions === "object" ? raw.predictions : {}
+      );
+      return {
+        activeLeagueId: migratedLeague.id,
+        leagues: [migratedLeague]
+      };
+    }
 
     const PIE_COLORS = ["#48627a", "#8a7043", "#4b6b5c", "#8c4a4a", "#654c78", "#6c6258"];
 
-    let state = structuredClone(DEFAULT_STATE);
+    let rootState = normalizeRootState(null);
     let currentPlayer = null;
     let draftPicks = {};
+
+    function getActiveLeague() {
+      return rootState.leagues.find(l => l.id === rootState.activeLeagueId) || rootState.leagues[0];
+    }
 
     function setStatus(msg) {
       document.getElementById("syncStatus").textContent = msg;
@@ -263,7 +326,7 @@
         if (!res.ok) throw new Error("HTTP " + res.status);
         const rows = await res.json();
         if (rows.length > 0 && rows[0].state) {
-          state = { ...structuredClone(DEFAULT_STATE), ...rows[0].state };
+          rootState = normalizeRootState(rows[0].state);
           setStatus("Ortak Supabase veritabanına bağlı ✓");
         } else {
           await saveStateToCloud();
@@ -288,7 +351,7 @@
           },
           body: JSON.stringify([{
             id: STATE_ROW_ID,
-            state: state,
+            state: rootState,
             updated_at: new Date().toISOString()
           }])
         });
@@ -300,16 +363,49 @@
       }
     }
 
+    async function switchLeague(leagueId) {
+      if (!leagueId || leagueId === rootState.activeLeagueId) return;
+      rootState.activeLeagueId = leagueId;
+      draftPicks = {};
+      if (currentPlayer) {
+        const league = getActiveLeague();
+        const existing = league.predictions[currentPlayer];
+        draftPicks = existing ? { ...existing } : {};
+      }
+      await saveStateToCloud();
+      renderAll();
+    }
+
+    async function createNewLeague() {
+      const name = prompt("Yeni ligin adını gir (ör: Şampiyonlar Ligi Tahmin Ligi):");
+      if (!name || !name.trim()) return;
+      const cleanName = name.trim();
+      const newLeague = createLeagueObject(
+        "lig_" + Date.now(),
+        cleanName,
+        "1. Hafta",
+        [],
+        {}
+      );
+      rootState.leagues.push(newLeague);
+      rootState.activeLeagueId = newLeague.id;
+      draftPicks = {};
+      await saveStateToCloud();
+      renderAll();
+      alert(`"${cleanName}" açıldı. Yönetici panelinden maç ekleyebilirsin.`);
+    }
+
     function loginPlayer() {
+      const league = getActiveLeague();
       const idx = Number(document.getElementById("playerSelect").value);
       const pin = document.getElementById("pinInput").value.trim();
-      const player = state.players[idx];
+      const player = league.players[idx];
       if (!player || player.pin !== pin) {
         alert("İsim veya PIN hatalı.");
         return;
       }
       currentPlayer = player.name;
-      const existing = state.predictions[currentPlayer];
+      const existing = league.predictions[currentPlayer];
       draftPicks = existing ? { ...existing } : {};
       document.getElementById("pinInput").value = "";
       renderAll();
@@ -322,38 +418,56 @@
     }
 
     function selectPick(matchId, code) {
-      if (!currentPlayer || state.predictions[currentPlayer]) return;
+      const league = getActiveLeague();
+      if (!currentPlayer || league.predictions[currentPlayer]) return;
       draftPicks[matchId] = code;
       renderMatches();
     }
 
     async function submitPredictions() {
-      if (!currentPlayer || state.predictions[currentPlayer]) return;
-      for (const m of state.matches) {
+      const league = getActiveLeague();
+      if (!currentPlayer || league.predictions[currentPlayer]) return;
+      if (league.matches.length === 0) {
+        alert("Bu ligde henüz maç bulunmuyor.");
+        return;
+      }
+      for (const m of league.matches) {
         if (!draftPicks[m.id]) {
           alert(`${m.home} - ${m.away} maçı için tahmin seçmelisin.`);
           return;
         }
       }
-      state.predictions[currentPlayer] = { ...draftPicks };
+      league.predictions[currentPlayer] = { ...draftPicks };
       await saveStateToCloud();
       renderAll();
     }
 
     function renderAll() {
+      const league = getActiveLeague();
+
+      const leagueSel = document.getElementById("leagueSelect");
+      leagueSel.innerHTML = rootState.leagues
+        .map(l => `<option value="${escapeHtml(l.id)}" ${l.id === league.id ? "selected" : ""}>${escapeHtml(l.title)} (${escapeHtml(l.week)})</option>`)
+        .join("");
+
+      document.getElementById("mainTitle").textContent = league.title;
+      document.title = league.title;
+      document.getElementById("adminLeagueName").textContent = league.title;
+      document.getElementById("leagueTitleInput").value = league.title;
+
       const sel = document.getElementById("playerSelect");
       const prevVal = sel.value;
-      sel.innerHTML = state.players.map((p, i) => `<option value="${i}">${p.name}</option>`).join("");
-      if (prevVal) sel.value = prevVal;
+      sel.innerHTML = league.players.map((p, i) => `<option value="${i}">${escapeHtml(p.name)}</option>`).join("");
+      if (prevVal && Number(prevVal) < league.players.length) sel.value = prevVal;
 
-      document.getElementById("weekTitle").textContent = `${state.week} — Tahmin Ekranı`;
-      document.getElementById("weekInput").value = state.week;
+      document.getElementById("weekTitle").textContent = `${league.week} — Tahmin Ekranı`;
+      document.getElementById("weekInput").value = league.week;
 
       if (currentPlayer) {
         document.getElementById("loginBox").classList.add("hidden");
         document.getElementById("activeUserBar").classList.remove("hidden");
         document.getElementById("activePlayerName").textContent = currentPlayer;
-        const isLocked = Boolean(state.predictions[currentPlayer]);
+        const isLocked = Boolean(league.predictions[currentPlayer]);
         document.getElementById("lockBadge").textContent = isLocked ? "Kilitlendi (Değiştirilemez)" : "Tahmin Bekleniyor";
         document.getElementById("predictionCard").classList.remove("hidden");
         document.getElementById("submitPicksBtn").classList.toggle("hidden", isLocked);
@@ -369,20 +483,26 @@
     }
 
     function renderMatches() {
-      const lockedPicks = currentPlayer ? state.predictions[currentPlayer] : null;
+      const league = getActiveLeague();
+      const lockedPicks = currentPlayer ? league.predictions[currentPlayer] : null;
       const activePicks = lockedPicks || draftPicks;
       const container = document.getElementById("matchesContainer");
 
-      container.innerHTML = state.matches.map(m => {
+      if (league.matches.length === 0) {
+        container.innerHTML = `<div class="status">Bu lig için henüz maç eklenmemiş. Yönetici panelinden maç ekleyebilirsin.</div>`;
+        return;
+      }
+
+      container.innerHTML = league.matches.map(m => {
         const chosen = activePicks[m.id] || "";
         const disabled = Boolean(lockedPicks) ? "disabled" : "";
         return `
           <div class="match-box">
-            <strong>${m.home} vs ${m.away}</strong> ${m.result ? `<span class="badge">Sonuç: ${m.result}</span>` : ""}
+            <strong>${escapeHtml(m.home)} vs ${escapeHtml(m.away)}</strong> ${m.result ? `<span class="badge">Sonuç: ${escapeHtml(m.result)}</span>` : ""}
             <div class="picks">
-              <button ${disabled} class="${chosen === "1" ? "active" : ""}" onclick="selectPick('${m.id}', '1')">1 (${m.home})</button>
+              <button ${disabled} class="${chosen === "1" ? "active" : ""}" onclick="selectPick('${m.id}', '1')">1 (${escapeHtml(m.home)})</button>
               <button ${disabled} class="${chosen === "X" ? "active" : ""}" onclick="selectPick('${m.id}', 'X')">X (Berabere)</button>
-              <button ${disabled} class="${chosen === "2" ? "active" : ""}" onclick="selectPick('${m.id}', '2')">2 (${m.away})</button>
+              <button ${disabled} class="${chosen === "2" ? "active" : ""}" onclick="selectPick('${m.id}', '2')">2 (${escapeHtml(m.away)})</button>
             </div>
           </div>
         `;
@@ -396,19 +516,19 @@
       return "";
     }
 
-    function calculateDivergenceStats() {
-      const lockedPlayers = state.players.filter(p => Boolean(state.predictions[p.name]));
+    function calculateDivergenceStats(league) {
+      const lockedPlayers = league.players.filter(p => Boolean(league.predictions[p.name]));
       const playerDivergence = {};
       const soloMatchesByPlayer = {};
       const pairwiseDiffCounts = {};
 
-      state.players.forEach(p => {
+      league.players.forEach(p => {
         playerDivergence[p.name] = { count: 0, evaluated: 0, percent: 0, pairwiseDiffTotal: 0, piePercent: 0 };
         soloMatchesByPlayer[p.name] = [];
         pairwiseDiffCounts[p.name] = 0;
       });
 
-      if (lockedPlayers.length < 2 || state.matches.length === 0) {
+      if (lockedPlayers.length < 2 || league.matches.length === 0) {
         return {
           evaluated: 0,
           divergentCount: 0,
@@ -422,11 +542,11 @@
       let evaluated = 0;
       let divergentCount = 0;
 
-      state.matches.forEach(m => {
+      league.matches.forEach(m => {
         const freq = {};
         let count = 0;
         lockedPlayers.forEach(p => {
-          const val = state.predictions[p.name][m.id];
+          const val = league.predictions[p.name][m.id];
           if (val) {
             freq[val] = (freq[val] || 0) + 1;
             count++;
@@ -442,7 +562,7 @@
           const matchLabel = `${m.home.slice(0,6)}-${m.away.slice(0,6)}`;
 
           lockedPlayers.forEach(p => {
-            const val = state.predictions[p.name][m.id];
+            const val = league.predictions[p.name][m.id];
             if (val) {
               playerDivergence[p.name].evaluated++;
               if (distinctValues.length > 1 && freq[val] < maxFreq) {
@@ -458,8 +578,8 @@
             for (let j = i + 1; j < lockedPlayers.length; j++) {
               const pA = lockedPlayers[i].name;
               const pB = lockedPlayers[j].name;
-              const valA = state.predictions[pA][m.id];
-              const valB = state.predictions[pB][m.id];
+              const valA = league.predictions[pA][m.id];
+              const valB = league.predictions[pB][m.id];
               if (valA && valB && valA !== valB) {
                 pairwiseDiffCounts[pA]++;
                 pairwiseDiffCounts[pB]++;
@@ -471,7 +591,7 @@
 
       const totalPairwiseDiffs = Object.values(pairwiseDiffCounts).reduce((acc, v) => acc + v, 0);
 
-      state.players.forEach(p => {
+      league.players.forEach(p => {
         const info = playerDivergence[p.name];
         info.percent = info.evaluated > 0 ? Math.round((info.count / info.evaluated) * 100) : 0;
         info.pairwiseDiffTotal = pairwiseDiffCounts[p.name];
@@ -489,9 +609,9 @@
       };
     }
 
-    function getHighestRiskSummary(divStats) {
+    function getHighestRiskSummary(league, divStats) {
       if (!divStats || divStats.totalPairwiseDiffs === 0) return null;
-      const entries = state.players
+      const entries = league.players
         .map(p => ({
           name: p.name,
           diffTotal: divStats.playerDivergence[p.name].pairwiseDiffTotal,
@@ -534,12 +654,12 @@
       ].join(" ");
     }
 
-    function buildRiskPieChartHtml(divStats) {
+    function buildRiskPieChartHtml(league, divStats) {
       const cx = 125;
       const cy = 125;
       const r = 112;
 
-      const slicesData = state.players
+      const slicesData = league.players
         .map((p, idx) => ({
           name: p.name,
           shortName: getShortPlayerName(p.name),
@@ -563,10 +683,10 @@
 
         let shapeSvg = "";
         if (sweep >= 359.99) {
-          shapeSvg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${item.name}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></circle>`;
+          shapeSvg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${escapeHtml(item.name)}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></circle>`;
         } else {
           const d = describePieSlice(cx, cy, r, startAngle, endAngle);
-          shapeSvg = `<path d="${d}" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${item.name}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></path>`;
+          shapeSvg = `<path d="${d}" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${escapeHtml(item.name)}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></path>`;
         }
 
         let labelSvg = "";
@@ -574,11 +694,11 @@
           const pos = polarToCartesian(cx, cy, r * 0.63, midAngle);
           if (sweep >= 38) {
             labelSvg = `
-              <text x="${pos.x.toFixed(1)}" y="${(pos.y - 5.5).toFixed(1)}" class="pie-slice-label">${item.shortName}</text>
+              <text x="${pos.x.toFixed(1)}" y="${(pos.y - 5.5).toFixed(1)}" class="pie-slice-label">${escapeHtml(item.shortName)}</text>
               <text x="${pos.x.toFixed(1)}" y="${(pos.y + 6.5).toFixed(1)}" class="pie-slice-label">%${item.piePercent}</text>
             `;
           } else {
-            labelSvg = `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" class="pie-slice-label">${item.shortName}</text>`;
+            labelSvg = `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" class="pie-slice-label">${escapeHtml(item.shortName)}</text>`;
           }
         }
 
@@ -591,7 +711,7 @@
           <div class="pie-legend-item">
             <span style="display:flex; align-items:center; gap:8px;">
               <span class="pie-dot" style="background:${item.color};"></span>
-              <strong>${item.name}</strong>
+              <strong>${escapeHtml(item.name)}</strong>
             </span>
             <span><strong>%${item.piePercent}</strong> <span class="status" style="margin:0;">(${item.diffTotal} ayrışma)</span></span>
           </div>
@@ -628,28 +748,29 @@
     }
 
     function exportGroupDataToExcel() {
-      const canSee = Boolean(currentPlayer && state.predictions[currentPlayer]);
+      const league = getActiveLeague();
+      const canSee = Boolean(currentPlayer && league.predictions[currentPlayer]);
       if (!canSee) {
         alert("Önce kendi tahminini kilitleyip göndermelisin.");
         return;
       }
 
       const wrongCounts = {};
-      state.players.forEach(p => {
-        const picks = state.predictions[p.name] || {};
+      league.players.forEach(p => {
+        const picks = league.predictions[p.name] || {};
         let wrong = 0;
-        state.matches.forEach(m => {
+        league.matches.forEach(m => {
           if (m.result && picks[m.id] && picks[m.id] !== m.result) wrong++;
         });
         wrongCounts[p.name] = wrong;
       });
 
       const maxWrong = Math.max(0, ...Object.values(wrongCounts));
-      const losers = state.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
-      const divStats = calculateDivergenceStats();
-      const highestRisk = getHighestRiskSummary(divStats);
+      const losers = league.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
+      const divStats = calculateDivergenceStats(league);
+      const highestRisk = getHighestRiskSummary(league, divStats);
 
-      const matchHeaders = state.matches.map(m => `${m.home} - ${m.away}`);
+      const matchHeaders = league.matches.map(m => `${m.home} - ${m.away}`);
       const totalCols = matchHeaders.length + 3;
 
       let tableRowsHtml = `<tr><th style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;">Oyuncu</th>`;
@@ -659,12 +780,12 @@
       tableRowsHtml += `<th style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;">Yanlış</th>`;
       tableRowsHtml += `<th style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;">Kaybetme İhtimali</th></tr>`;
 
-      state.players.forEach(p => {
-        const picks = state.predictions[p.name];
+      league.players.forEach(p => {
+        const picks = league.predictions[p.name];
         const pDiv = divStats.playerDivergence[p.name];
         const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
         tableRowsHtml += `<tr><td style="font-weight:bold;border:1px solid #cbd5e1;">${escapeHtml(p.name)}</td>`;
-        state.matches.forEach(m => {
+        league.matches.forEach(m => {
           const cellVal = picks ? (picks[m.id] || "-") : "Gizli";
           const styleStr = picks ? getExcelCellStyle(picks[m.id]) : "text-align:center;";
           tableRowsHtml += `<td style="border:1px solid #cbd5e1;${styleStr}">${escapeHtml(cellVal)}</td>`;
@@ -677,7 +798,7 @@
         ? `%${divStats.percent} (${divStats.evaluated} maçın ${divStats.divergentCount} tanesinde farklı tahmin yapıldı)`
         : "En az 2 oyuncu tahminini kilitlediğinde hesaplanır.";
 
-      const soloLines = state.players
+      const soloLines = league.players
         .map(p => ({ name: p.name, items: divStats.soloMatchesByPlayer[p.name] || [] }))
         .filter(entry => entry.items.length > 0);
 
@@ -689,7 +810,7 @@
         ? `${highestRisk.names.join(", ")} (%${highestRisk.piePercent} pasta payı, ${highestRisk.diffTotal} ikili ayrışma)`
         : "-";
 
-      const pieRows = state.players
+      const pieRows = league.players
         .map(p => ({
           name: p.name,
           diffTotal: divStats.playerDivergence[p.name].pairwiseDiffTotal,
@@ -724,7 +845,7 @@
         <body>
           <table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt;">
             <tr>
-              <td colspan="${totalCols}" style="font-size:14pt;font-weight:bold;padding:6px 4px;">${escapeHtml(state.week)} — Grup Tahminleri ve Tatlı Tablosu</td>
+              <td colspan="${totalCols}" style="font-size:14pt;font-weight:bold;padding:6px 4px;">${escapeHtml(league.title)} — ${escapeHtml(league.week)}</td>
             </tr>
             ${tableRowsHtml}
             <tr><td colspan="${totalCols}"></td></tr>
@@ -753,9 +874,9 @@
       const blob = new Blob(["\ufeff" + excelHtml], { type: "application/vnd.ms-excel;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      const safeWeek = String(state.week || "tahmin-ligi").replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, "_");
+      const safeName = `${league.title}_${league.week}`.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, "_");
       a.href = url;
-      a.download = `${safeWeek}_grup_tahminleri.xls`;
+      a.download = `${safeName}_grup_tahminleri.xls`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -763,7 +884,8 @@
     }
 
     function renderGroupSection() {
-      const canSee = Boolean(currentPlayer && state.predictions[currentPlayer]);
+      const league = getActiveLeague();
+      const canSee = Boolean(currentPlayer && league.predictions[currentPlayer]);
       document.getElementById("groupLockNotice").classList.toggle("hidden", canSee);
       document.getElementById("exportExcelBtn").classList.toggle("hidden", !canSee);
       const box = document.getElementById("groupTableContainer");
@@ -774,44 +896,44 @@
       const prevScroll = prevWrap ? prevWrap.scrollLeft : 0;
 
       const wrongCounts = {};
-      state.players.forEach(p => {
-        const picks = state.predictions[p.name] || {};
+      league.players.forEach(p => {
+        const picks = league.predictions[p.name] || {};
         let wrong = 0;
-        state.matches.forEach(m => {
+        league.matches.forEach(m => {
           if (m.result && picks[m.id] && picks[m.id] !== m.result) wrong++;
         });
         wrongCounts[p.name] = wrong;
       });
 
       const maxWrong = Math.max(0, ...Object.values(wrongCounts));
-      const losers = state.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
-      const divStats = calculateDivergenceStats();
-      const highestRisk = getHighestRiskSummary(divStats);
+      const losers = league.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
+      const divStats = calculateDivergenceStats(league);
+      const highestRisk = getHighestRiskSummary(league, divStats);
 
-      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th><th>Kaybetme İhtimali</th></tr></thead><tbody>`;
-      state.players.forEach(p => {
-        const picks = state.predictions[p.name];
+      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${league.matches.map(m => `<th>${escapeHtml(m.home.slice(0,6))}-${escapeHtml(m.away.slice(0,6))}</th>`).join("")}<th>Yanlış</th><th>Kaybetme İhtimali</th></tr></thead><tbody>`;
+      league.players.forEach(p => {
+        const picks = league.predictions[p.name];
         const pDiv = divStats.playerDivergence[p.name];
         const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
-        html += `<tr><td><strong>${p.name}</strong></td>`;
-        state.matches.forEach(m => {
+        html += `<tr><td><strong>${escapeHtml(p.name)}</strong></td>`;
+        league.matches.forEach(m => {
           const cellVal = picks ? (picks[m.id] || "-") : "Gizli";
-          html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${cellVal}</td>`;
+          html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${escapeHtml(cellVal)}</td>`;
         });
-        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${ihtimalText}</td></tr>`;
+        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${escapeHtml(ihtimalText)}</td></tr>`;
       });
       html += `</tbody></table></div>`;
 
       html += `<div class="summary-box">`;
       if (divStats.evaluated > 0) {
         html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> %${divStats.percent} (${divStats.evaluated} maçın ${divStats.divergentCount} tanesinde farklı tahmin yapıldı)</div>`;
-        const soloLines = state.players
+        const soloLines = league.players
           .map(p => ({ name: p.name, items: divStats.soloMatchesByPlayer[p.name] || [] }))
           .filter(entry => entry.items.length > 0);
 
         if (soloLines.length > 0) {
           html += `<div><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong><ul class="solo-list">${
-            soloLines.map(entry => `<li><strong>${entry.name}:</strong> ${entry.items.join(", ")}</li>`).join("")
+            soloLines.map(entry => `<li><strong>${escapeHtml(entry.name)}:</strong> ${escapeHtml(entry.items.join(", "))}</li>`).join("")
           }</ul></div>`;
         } else {
           html += `<div><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong> Şu an tek başına farklı oynanan maç yok.</div>`;
@@ -820,14 +942,14 @@
         html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> En az 2 oyuncu tahminini kilitlediğinde hesaplanır.</div>`;
       }
       if (highestRisk) {
-        html += `<div><strong>En Yüksek Kaybetme İhtimali:</strong> ${highestRisk.names.join(", ")} (%${highestRisk.piePercent} pasta payı, ${highestRisk.diffTotal} ikili ayrışma)</div>`;
+        html += `<div><strong>En Yüksek Kaybetme İhtimali:</strong> ${escapeHtml(highestRisk.names.join(", "))} (%${highestRisk.piePercent} pasta payı, ${highestRisk.diffTotal} ikili ayrışma)</div>`;
       }
       if (losers.length > 0) {
-        html += `<div><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${losers.join(", ")}</div>`;
+        html += `<div><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${escapeHtml(losers.join(", "))}</div>`;
       }
       html += `</div>`;
 
-      html += buildRiskPieChartHtml(divStats);
+      html += buildRiskPieChartHtml(league, divStats);
 
       box.innerHTML = html;
 
@@ -850,19 +972,30 @@
       document.getElementById("adminCard").classList.add("hidden");
     }
 
+    async function saveLeagueTitle() {
+      const league = getActiveLeague();
+      const val = document.getElementById("leagueTitleInput").value.trim();
+      if (!val) return;
+      league.title = val;
+      await saveStateToCloud();
+      renderAll();
+    }
+
     async function saveWeek() {
+      const league = getActiveLeague();
       const val = document.getElementById("weekInput").value.trim();
       if (!val) return;
-      state.week = val;
+      league.week = val;
       await saveStateToCloud();
       renderAll();
     }
 
     async function addMatch() {
+      const league = getActiveLeague();
       const home = document.getElementById("homeInput").value.trim();
       const away = document.getElementById("awayInput").value.trim();
       if (!home || !away) return;
-      state.matches.push({ id: "m_" + Date.now(), home, away, result: "" });
+      league.matches.push({ id: "m_" + Date.now(), home, away, result: "" });
       document.getElementById("homeInput").value = "";
       document.getElementById("awayInput").value = "";
       await saveStateToCloud();
@@ -870,7 +1003,8 @@
     }
 
     async function setMatchResult(matchId, resVal) {
-      const match = state.matches.find(m => m.id === matchId);
+      const league = getActiveLeague();
+      const match = league.matches.find(m => m.id === matchId);
       if (!match) return;
       match.result = resVal;
       await saveStateToCloud();
@@ -878,24 +1012,27 @@
     }
 
     async function deleteMatch(matchId) {
-      state.matches = state.matches.filter(m => m.id !== matchId);
+      const league = getActiveLeague();
+      league.matches = league.matches.filter(m => m.id !== matchId);
       await saveStateToCloud();
       renderAll();
     }
 
     async function resetWeekPredictions() {
-      if (!confirm("Bu haftaki tüm tahminler silinsin mi?")) return;
-      state.predictions = {};
+      const league = getActiveLeague();
+      if (!confirm(`"${league.title}" ligindeki tüm tahminler silinsin mi?`)) return;
+      league.predictions = {};
       draftPicks = {};
       await saveStateToCloud();
       renderAll();
     }
 
     function renderAdminMatches() {
+      const league = getActiveLeague();
       const el = document.getElementById("adminMatchesList");
-      el.innerHTML = state.matches.map(m => `
+      el.innerHTML = league.matches.map(m => `
         <div class="match-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span>${m.home} vs ${m.away}</span>
+          <span>${escapeHtml(m.home)} vs ${escapeHtml(m.away)}</span>
           <div style="display:flex; gap:6px; align-items:center;">
             <select onchange="setMatchResult('${m.id}', this.value)">
               <option value="" ${m.result === "" ? "selected" : ""}>Sonuç Yok</option>
