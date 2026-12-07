@@ -156,6 +156,19 @@
       flex-wrap: wrap;
       margin-bottom: 6px;
     }
+    .completed-picker-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .completed-picker-bar select {
+      flex: 1;
+      min-width: 220px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
     .summary-box {
       margin-top: 12px;
       padding: 10px 12px;
@@ -408,6 +421,7 @@
     let currentPlayer = null;
     let draftPicks = {};
     let isAdminAuthenticated = false;
+    let selectedCompletedLeagueId = "";
 
     function getActiveLeague() {
       return rootState.leagues.find(l => l.id === rootState.activeLeagueId) || rootState.leagues[0];
@@ -485,8 +499,18 @@
       }
       const league = getActiveLeague();
       league.completed = Boolean(isChecked);
+      if (league.completed) {
+        selectedCompletedLeagueId = league.id;
+      } else if (selectedCompletedLeagueId === league.id) {
+        selectedCompletedLeagueId = "";
+      }
       await saveStateToCloud();
       renderAll();
+    }
+
+    function selectCompletedLeagueTable(leagueId) {
+      selectedCompletedLeagueId = leagueId || "";
+      renderOverallStandings();
     }
 
     async function createNewLeague() {
@@ -996,63 +1020,73 @@
       };
     }
 
+    function buildLeagueRecordTableHtml(lg, includeCompletedBadge) {
+      const statusBadge = lg.completed && includeCompletedBadge
+        ? `<span class="badge badge-done">Tamamlandı</span>`
+        : `<span class="badge">${lg.decidedMatches} sonuçlu maç</span>`;
+
+      return `
+        <div class="league-breakdown-box">
+          <div class="league-breakdown-title">
+            <strong>${escapeHtml(lg.title)} (${escapeHtml(lg.week)})</strong>
+            <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              ${statusBadge}
+              ${lg.completed && includeCompletedBadge ? `<span class="badge">${lg.decidedMatches} sonuçlu maç</span>` : ""}
+            </span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sıra</th>
+                  <th>Oyuncu</th>
+                  <th>Doğru</th>
+                  <th>Yanlış</th>
+                  <th>Doğru %</th>
+                  <th>Yanlış %</th>
+                  <th>Durum</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${lg.list.map((item, idx) => {
+                  const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
+                  const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+                  return `
+                    <tr>
+                      <td><strong>${idx + 1}</strong></td>
+                      <td><strong>${escapeHtml(item.name)}</strong></td>
+                      <td><strong>${item.correct}</strong></td>
+                      <td><strong>${item.wrong}</strong></td>
+                      <td>${escapeHtml(cText)}</td>
+                      <td>${escapeHtml(wText)}</td>
+                      <td class="${item.statusClass}">${escapeHtml(item.statusLabel)}</td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
     function renderOverallStandings() {
       const box = document.getElementById("overallStandingsContainer");
       if (!box) return;
 
       const { perLeague, overallList, totalDecidedMatches, leagueCount } = calculateOverallStandings();
+      const activeLeagues = perLeague.filter(lg => !lg.completed);
+      const completedLeagues = perLeague.filter(lg => lg.completed);
 
       let html = "";
 
-      perLeague.forEach(lg => {
-        const statusBadge = lg.completed
-          ? `<span class="badge badge-done">Tamamlandı</span>`
-          : `<span class="badge">${lg.decidedMatches} sonuçlu maç</span>`;
-
-        html += `
-          <div class="league-breakdown-box">
-            <div class="league-breakdown-title">
-              <strong>${escapeHtml(lg.title)} (${escapeHtml(lg.week)})</strong>
-              <span style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                ${statusBadge}
-                ${lg.completed ? `<span class="badge">${lg.decidedMatches} sonuçlu maç</span>` : ""}
-              </span>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Sıra</th>
-                    <th>Oyuncu</th>
-                    <th>Doğru</th>
-                    <th>Yanlış</th>
-                    <th>Doğru %</th>
-                    <th>Yanlış %</th>
-                    <th>Durum</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${lg.list.map((item, idx) => {
-                    const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
-                    const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
-                    return `
-                      <tr>
-                        <td><strong>${idx + 1}</strong></td>
-                        <td><strong>${escapeHtml(item.name)}</strong></td>
-                        <td><strong>${item.correct}</strong></td>
-                        <td><strong>${item.wrong}</strong></td>
-                        <td>${escapeHtml(cText)}</td>
-                        <td>${escapeHtml(wText)}</td>
-                        <td class="${item.statusClass}">${escapeHtml(item.statusLabel)}</td>
-                      </tr>
-                    `;
-                  }).join("")}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `;
-      });
+      if (activeLeagues.length > 0) {
+        activeLeagues.forEach(lg => {
+          html += buildLeagueRecordTableHtml(lg, false);
+        });
+      } else {
+        html += `<div class="status" style="margin-top:8px;">Şu anda devam eden lig bulunmuyor.</div>`;
+      }
 
       html += `
         <div class="league-breakdown-box" style="border-color:#475569;">
@@ -1094,6 +1128,33 @@
           </div>
         </div>
       `;
+
+      if (completedLeagues.length > 0) {
+        if (selectedCompletedLeagueId && !completedLeagues.some(lg => lg.id === selectedCompletedLeagueId)) {
+          selectedCompletedLeagueId = "";
+        }
+        const chosenCompleted = completedLeagues.find(lg => lg.id === selectedCompletedLeagueId) || null;
+
+        html += `
+          <div class="league-breakdown-box">
+            <div class="league-breakdown-title">
+              <strong>Tamamlanan Lig Tabloları</strong>
+              <span class="badge badge-done">${completedLeagues.length} tamamlanan lig</span>
+            </div>
+            <div class="completed-picker-bar">
+              <select id="completedLeaguePicker" onchange="selectCompletedLeagueTable(this.value)">
+                <option value="">Görüntülemek için tamamlanan lig seç...</option>
+                ${completedLeagues.map(lg => `
+                  <option value="${escapeHtml(lg.id)}" ${chosenCompleted && chosenCompleted.id === lg.id ? "selected" : ""}>
+                    ${escapeHtml(lg.title)} (${escapeHtml(lg.week)}) — ${lg.decidedMatches} sonuçlu maç
+                  </option>
+                `).join("")}
+              </select>
+            </div>
+            ${chosenCompleted ? buildLeagueRecordTableHtml(chosenCompleted, true) : `<div class="status" style="margin-top:8px; margin-bottom:0;">Yukarıdan bir lig seçtiğinde o ligin Doğru / Yanlış tablosu açılır.</div>`}
+          </div>
+        `;
+      }
 
       box.innerHTML = html;
     }
