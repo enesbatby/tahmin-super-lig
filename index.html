@@ -151,6 +151,16 @@
       font-weight: 700;
       text-align: center;
     }
+    .mark-correct {
+      color: #4ade80;
+      font-weight: 800;
+      margin-left: 3px;
+    }
+    .mark-wrong {
+      color: #f87171;
+      font-weight: 800;
+      margin-left: 3px;
+    }
     .status-win {
       color: #86efac;
       font-weight: 700;
@@ -1255,8 +1265,6 @@
           decided: 0,
           correctPercent: 0,
           wrongPercent: 0,
-          isLeagueCrown: false,
-          isLeagueBalloon: false,
           statusLabel: "Sonuç Bekleniyor",
           statusClass: "status-mid"
         };
@@ -1291,25 +1299,16 @@
         return a.name.localeCompare(b.name, "tr");
       });
 
-      if (decidedMatches > 0) {
-        const maxCorrect = Math.max(...list.map(x => x.correct));
-        const maxWrong = Math.max(...list.map(x => x.wrong));
-        list.forEach(item => {
-          item.isLeagueCrown = maxCorrect > 0 && item.correct === maxCorrect;
-          item.isLeagueBalloon = maxWrong > 0 && item.wrong === maxWrong;
-        });
-      }
-
       applyWinLossLabels(list, decidedMatches, Boolean(league.completed));
       return { list, decidedMatches };
     }
 
-    function formatPlayerBadgesLeft(crownCount, balloonCount) {
-      const crowns = crownCount > 0 ? "👑".repeat(crownCount) : "";
-      const balloons = balloonCount > 0 ? "🎈".repeat(balloonCount) : "";
-      const combined = `${crowns}${balloons}`;
+    function formatOverallPlayerBadgesLeft(isLeader, isLast) {
+      const crown = isLeader ? "👑" : "";
+      const balloon = isLast ? "🎈" : "";
+      const combined = `${crown}${balloon}`;
       if (!combined) return "";
-      return `<span class="player-badges-left" title="${crownCount} lig liderliği, ${balloonCount} lig kaybedenliği">${combined}</span>`;
+      return `<span class="player-badges-left">${combined}</span>`;
     }
 
     function calculateOverallStandings() {
@@ -1322,10 +1321,10 @@
           decided: 0,
           correctPercent: 0,
           wrongPercent: 0,
-          crownLeagues: 0,
-          balloonLeagues: 0,
           upsetHits: 0,
           drawHits: 0,
+          isOverallLeader: false,
+          isOverallLast: false,
           statusLabel: "Sonuç Bekleniyor",
           statusClass: "status-mid"
         };
@@ -1340,9 +1339,6 @@
         totalDecidedMatches += rec.decidedMatches;
         totalDrawMatches += div.decidedDrawMatches;
 
-        const maxCorrectInLeague = rec.decidedMatches > 0 ? Math.max(...rec.list.map(x => x.correct)) : 0;
-        const maxWrongInLeague = rec.decidedMatches > 0 ? Math.max(...rec.list.map(x => x.wrong)) : 0;
-
         rec.list.forEach(item => {
           if (!statsMap[item.name]) {
             statsMap[item.name] = {
@@ -1352,10 +1348,10 @@
               decided: 0,
               correctPercent: 0,
               wrongPercent: 0,
-              crownLeagues: 0,
-              balloonLeagues: 0,
               upsetHits: 0,
               drawHits: 0,
+              isOverallLeader: false,
+              isOverallLast: false,
               statusLabel: "Sonuç Bekleniyor",
               statusClass: "status-mid"
             };
@@ -1365,13 +1361,6 @@
           statsMap[item.name].decided += item.decided;
           statsMap[item.name].upsetHits += (div.upsetHitsByPlayer[item.name] || 0);
           statsMap[item.name].drawHits += (div.drawHitsByPlayer[item.name] || 0);
-
-          if (rec.decidedMatches > 0 && maxCorrectInLeague > 0 && item.correct === maxCorrectInLeague) {
-            statsMap[item.name].crownLeagues++;
-          }
-          if (rec.decidedMatches > 0 && maxWrongInLeague > 0 && item.wrong === maxWrongInLeague) {
-            statsMap[item.name].balloonLeagues++;
-          }
         });
 
         return {
@@ -1400,6 +1389,13 @@
         if (a.wrong !== b.wrong) return a.wrong - b.wrong;
         return a.name.localeCompare(b.name, "tr");
       });
+
+      if (totalDecidedMatches > 0 && overallList.length > 0) {
+        overallList[0].isOverallLeader = true;
+        if (overallList.length > 1) {
+          overallList[overallList.length - 1].isOverallLast = true;
+        }
+      }
 
       applyWinLossLabels(overallList, totalDecidedMatches, true);
 
@@ -1445,11 +1441,10 @@
                 ${lg.list.map((item, idx) => {
                   const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
                   const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
-                  const leftBadges = formatPlayerBadgesLeft(item.isLeagueCrown ? 1 : 0, item.isLeagueBalloon ? 1 : 0);
                   return `
                     <tr>
                       <td><strong>${idx + 1}</strong></td>
-                      <td>${leftBadges}<strong>${escapeHtml(item.name)}</strong></td>
+                      <td><strong>${escapeHtml(item.name)}</strong></td>
                       <td><strong>${item.correct}</strong></td>
                       <td><strong>${item.wrong}</strong></td>
                       <td>${escapeHtml(cText)}</td>
@@ -1511,7 +1506,7 @@
                 ${overallList.map((item, idx) => {
                   const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
                   const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
-                  const leftBadges = formatPlayerBadgesLeft(item.crownLeagues, item.balloonLeagues);
+                  const leftBadges = formatOverallPlayerBadgesLeft(item.isOverallLeader, item.isOverallLast);
                   const upsetCell = item.upsetHits > 0
                     ? `${item.upsetHits}${item.isUpsetMaster ? " · ⚡ Ters Köşe Ustası" : ""}`
                     : "0";
@@ -1865,7 +1860,12 @@
         const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
         tableRowsHtml += `<tr><td style="font-weight:bold;border:1px solid #cbd5e1;">${escapeHtml(p.name)}</td>`;
         league.matches.forEach(m => {
-          const cellVal = picks ? (picks[m.id] || "-") : "Gizli";
+          const pickVal = picks ? (picks[m.id] || "-") : "Gizli";
+          let markPlain = "";
+          if (picks && picks[m.id] && m.result) {
+            markPlain = picks[m.id] === m.result ? " ✓" : " ✕";
+          }
+          const cellVal = `${pickVal}${markPlain}`;
           const styleStr = picks ? getExcelCellStyle(picks[m.id]) : "text-align:center;";
           tableRowsHtml += `<td style="border:1px solid #cbd5e1;${styleStr}">${escapeHtml(cellVal)}</td>`;
         });
@@ -1941,12 +1941,10 @@
             ${lg.list.map((item, idx) => {
               const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
               const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
-              const plainBadges = `${item.isLeagueCrown ? "👑" : ""}${item.isLeagueBalloon ? "🎈" : ""}`;
-              const displayName = plainBadges ? `${plainBadges} ${item.name}` : item.name;
               return `
                 <tr>
                   <td style="text-align:center;border:1px solid #cbd5e1;">${idx + 1}</td>
-                  <td style="border:1px solid #cbd5e1;">${escapeHtml(displayName)}</td>
+                  <td style="border:1px solid #cbd5e1;">${escapeHtml(item.name)}</td>
                   <td style="text-align:center;border:1px solid #cbd5e1;">${item.correct}</td>
                   <td style="text-align:center;border:1px solid #cbd5e1;">${item.wrong}</td>
                   <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(cText)}</td>
@@ -1975,7 +1973,7 @@
         ${overall.overallList.map((item, idx) => {
           const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
           const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
-          const plainBadges = `${"👑".repeat(item.crownLeagues)}${"🎈".repeat(item.balloonLeagues)}`;
+          const plainBadges = `${item.isOverallLeader ? "👑" : ""}${item.isOverallLast ? "🎈" : ""}`;
           const displayName = plainBadges ? `${plainBadges} ${item.name}` : item.name;
           const upsetCell = item.upsetHits > 0
             ? `${item.upsetHits}${item.isUpsetMaster ? " · ⚡ Ters Köşe Ustası" : ""}`
@@ -2093,8 +2091,14 @@
         const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
         html += `<tr><td><strong>${escapeHtml(p.name)}</strong></td>`;
         league.matches.forEach(m => {
-          const cellVal = picks ? (picks[m.id] || "-") : "Gizli";
-          html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${escapeHtml(cellVal)}</td>`;
+          const pickVal = picks ? (picks[m.id] || "-") : "Gizli";
+          let markHtml = "";
+          if (picks && picks[m.id] && m.result) {
+            markHtml = picks[m.id] === m.result
+              ? `<span class="mark-correct" title="Doğru tahmin">✓</span>`
+              : `<span class="mark-wrong" title="Yanlış tahmin">✕</span>`;
+          }
+          html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${escapeHtml(pickVal)}${markHtml}</td>`;
         });
         html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${escapeHtml(ihtimalText)}</td></tr>`;
       });
