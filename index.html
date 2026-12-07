@@ -163,6 +163,7 @@
     .badge-ok { background: rgba(22, 163, 74, 0.25); color: #86efac; border: 1px solid rgba(134, 239, 172, 0.35); font-weight: 600; }
     .badge-wait { background: rgba(100, 116, 139, 0.25); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
     .badge-done { background: #991b1b; color: #fecaca; font-weight: 700; }
+    .badge-sim { background: rgba(2, 132, 199, 0.25); color: #7dd3fc; border: 1px solid rgba(125, 211, 252, 0.35); font-weight: 600; }
     .status { font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
     .table-wrap { width: 100%; overflow-x: auto; margin-top: 8px; -webkit-overflow-scrolling: touch; }
     table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
@@ -350,6 +351,80 @@
       display: inline-block;
       flex-shrink: 0;
     }
+    .sim-card {
+      margin-top: 14px;
+      padding: 14px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+    }
+    .sim-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .sim-match-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+      margin-bottom: 12px;
+    }
+    .sim-match-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 10px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .sim-btn-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .sim-btn {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 6px;
+      background: #0f172a;
+      border: 1px solid #475569;
+      color: #e2e8f0;
+    }
+    .sim-btn:hover {
+      background: #334155;
+    }
+    .sim-btn.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .sim-btn-clear {
+      padding: 6px 9px;
+      font-size: 12px;
+      border-radius: 6px;
+      background: #334155;
+      color: #cbd5e1;
+    }
+    .sim-btn-clear:hover {
+      background: #475569;
+    }
+    .sim-loser-banner {
+      padding: 10px 12px;
+      background: rgba(127, 29, 29, 0.3);
+      border: 1px solid rgba(248, 113, 113, 0.55);
+      border-radius: 8px;
+      font-size: 13px;
+      color: #fecaca;
+      margin-bottom: 10px;
+    }
     .comment-list {
       display: flex;
       flex-direction: column;
@@ -441,6 +516,7 @@
       </div>
       <div id="groupLockNotice" class="status">Diğer oyuncuların tahminlerini görmek için önce kendi tahminini kilitleyip göndermelisin.</div>
       <div id="groupTableContainer" class="hidden"></div>
+      <div id="scenarioSimulatorBox" class="sim-card hidden"></div>
     </div>
 
     <div id="adminCard" class="card hidden">
@@ -675,6 +751,7 @@
     let currentPlayer = null;
     let draftPicks = {};
     let lockConfirmed = false;
+    let simResults = {};
     let isAdminAuthenticated = false;
     let selectedCompletedLeagueId = "";
 
@@ -751,6 +828,7 @@
       rootState.activeLeagueId = leagueId;
       draftPicks = {};
       lockConfirmed = false;
+      simResults = {};
       if (currentPlayer) {
         const league = getActiveLeague();
         const existing = league.predictions[currentPlayer];
@@ -807,6 +885,7 @@
       rootState.activeLeagueId = newLeague.id;
       draftPicks = {};
       lockConfirmed = false;
+      simResults = {};
       if (inputEl) inputEl.value = "";
       await saveStateToCloud();
       renderAll();
@@ -874,6 +953,7 @@
         rootState = normalizeRootState(candidateState);
         draftPicks = {};
         lockConfirmed = false;
+        simResults = {};
         if (currentPlayer) {
           const activeLeague = getActiveLeague();
           const existing = activeLeague.predictions[currentPlayer];
@@ -1138,6 +1218,7 @@
       const existing = league.predictions[currentPlayer];
       draftPicks = existing ? { ...existing } : {};
       lockConfirmed = false;
+      simResults = {};
       document.getElementById("pinInput").value = "";
       renderAll();
     }
@@ -1146,6 +1227,7 @@
       currentPlayer = null;
       draftPicks = {};
       lockConfirmed = false;
+      simResults = {};
       const curInput = document.getElementById("selfCurrentPinInput");
       const nextInput = document.getElementById("selfNewPinInput");
       if (curInput) curInput.value = "";
@@ -1265,6 +1347,144 @@
       lockConfirmed = false;
       await saveStateToCloud();
       renderAll();
+    }
+
+    function setSimMatchResult(matchId, code) {
+      if (!currentPlayer) return;
+      if (!code) {
+        delete simResults[matchId];
+      } else {
+        simResults[matchId] = code;
+      }
+      renderScenarioSimulator();
+    }
+
+    function resetSimResults() {
+      simResults = {};
+      renderScenarioSimulator();
+    }
+
+    function renderScenarioSimulator() {
+      const box = document.getElementById("scenarioSimulatorBox");
+      if (!box) return;
+
+      if (!currentPlayer) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+
+      const league = getActiveLeague();
+      const simMatches = (league.matches || []).filter(m => !m.result);
+      const activeSimCount = simMatches.filter(m => Boolean(simResults[m.id])).length;
+
+      const simRows = (league.players || []).map(p => {
+        const picks = league.predictions[p.name] || {};
+        let correct = 0;
+        let wrong = 0;
+        let evaluated = 0;
+
+        (league.matches || []).forEach(m => {
+          const effRes = m.result || simResults[m.id] || "";
+          const pick = picks[m.id] || "";
+          if (effRes && pick) {
+            evaluated++;
+            if (pick === effRes) {
+              correct++;
+            } else {
+              wrong++;
+            }
+          }
+        });
+
+        return {
+          name: p.name,
+          correct,
+          wrong,
+          evaluated,
+          isLocked: Boolean(league.predictions[p.name])
+        };
+      });
+
+      simRows.sort((a, b) => {
+        if (b.correct !== a.correct) return b.correct - a.correct;
+        if (a.wrong !== b.wrong) return a.wrong - b.wrong;
+        return a.name.localeCompare(b.name, "tr");
+      });
+
+      const maxSimWrong = Math.max(0, ...simRows.map(r => r.wrong));
+      const simLosers = maxSimWrong > 0
+        ? simRows.filter(r => r.wrong === maxSimWrong).map(r => r.name)
+        : [];
+
+      const matchControlsHtml = simMatches.length > 0
+        ? simMatches.map(m => {
+            const cur = simResults[m.id] || "";
+            return `
+              <div class="sim-match-row">
+                <span><strong>${escapeHtml(m.home)}</strong> vs <strong>${escapeHtml(m.away)}</strong></span>
+                <div class="sim-btn-group">
+                  <button class="sim-btn ${cur === "1" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', '1')">1</button>
+                  <button class="sim-btn ${cur === "X" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', 'X')">X</button>
+                  <button class="sim-btn ${cur === "2" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', '2')">2</button>
+                  <button class="sim-btn-clear" onclick="setSimMatchResult('${m.id}', '')">Temizle</button>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="status" style="margin:8px 0 10px 0;">Bu ligde sonucu girilmemiş maç kalmamış.</div>`;
+
+      const loserNoticeHtml = simLosers.length > 0
+        ? `<div class="sim-loser-banner"><strong>🧪 Senaryo Tatlı / Kaybeden Öne Çıkan (${maxSimWrong} yanlış):</strong> ${escapeHtml(simLosers.join(", "))}</div>`
+        : `<div class="status" style="margin-bottom:10px;">Henüz yanlış oluşturan geçici senaryo sonucu seçilmedi.</div>`;
+
+      const tableRowsHtml = simRows.map((r, idx) => {
+        const isSimMaxWrong = maxSimWrong > 0 && r.wrong === maxSimWrong;
+        const noteText = r.isLocked
+          ? (isSimMaxWrong ? "🎈 Senaryo Kaybedeni" : (idx === 0 && r.correct > 0 ? "👑 Senaryo Lideri" : "Kilitli"))
+          : "Tahmin Bekleniyor";
+        return `
+          <tr>
+            <td><strong>${idx + 1}</strong></td>
+            <td><strong>${escapeHtml(r.name)}</strong></td>
+            <td><strong>${r.correct}</strong></td>
+            <td class="${isSimMaxWrong ? "wrong-max" : ""}">${r.wrong}</td>
+            <td>${r.evaluated}</td>
+            <td>${escapeHtml(noteText)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      box.innerHTML = `
+        <div class="sim-head">
+          <div>
+            <strong>🧪 Senaryo Simülatörü ("Ne Olursa Ne Olur?")</strong>
+            <div class="status" style="margin:2px 0 0 0;">Yalnızca senin ekranında çalışır; veritabanındaki maç sonuçlarını değiştirmez.</div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span class="badge badge-sim">${activeSimCount} / ${simMatches.length} bekleyen maç simüle edildi</span>
+            <button class="secondary" style="padding:6px 10px; font-size:12px;" onclick="resetSimResults()">Simülasyonu Sıfırla</button>
+          </div>
+        </div>
+        <div class="sim-match-list">${matchControlsHtml}</div>
+        ${loserNoticeHtml}
+        <div class="table-wrap">
+          <table class="sticky-name-table">
+            <thead>
+              <tr>
+                <th>Sıra</th>
+                <th>Oyuncu</th>
+                <th>Doğru</th>
+                <th>Yanlış</th>
+                <th>Değerlendirilen</th>
+                <th>Senaryo Notu</th>
+              </tr>
+            </thead>
+            <tbody>${tableRowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+      box.classList.remove("hidden");
     }
 
     function getLeagueLoserSummary(league) {
@@ -2480,7 +2700,10 @@
       document.getElementById("exportExcelBtn").classList.toggle("hidden", !canSee);
       const box = document.getElementById("groupTableContainer");
       box.classList.toggle("hidden", !canSee);
-      if (!canSee) return;
+      if (!canSee) {
+        renderScenarioSimulator();
+        return;
+      }
 
       const prevWrap = document.getElementById("groupTableWrap");
       const prevScroll = prevWrap ? prevWrap.scrollLeft : 0;
@@ -2567,6 +2790,8 @@
       if (nextWrap && prevScroll > 0) {
         nextWrap.scrollLeft = prevScroll;
       }
+
+      renderScenarioSimulator();
     }
 
     function openAdmin() {
@@ -2658,6 +2883,7 @@
       league.predictions = {};
       draftPicks = {};
       lockConfirmed = false;
+      simResults = {};
       await saveStateToCloud();
       renderAll();
     }
