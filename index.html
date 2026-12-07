@@ -74,8 +74,6 @@
     button.export-btn:hover { background: #1d4ed8; }
     button.new-league-btn { background: #0284c7; padding: 8px 12px; font-size: 13px; }
     button.new-league-btn:hover { background: #0369a1; }
-    button.wa-btn { background: #15803d; padding: 8px 12px; font-size: 13px; }
-    button.wa-btn:hover { background: #166534; }
     .check-row {
       display: flex;
       align-items: center;
@@ -130,6 +128,10 @@
     .sticky-name-table thead th:nth-child(2) {
       z-index: 3;
       background: #0f172a;
+    }
+    .player-badges-left {
+      margin-right: 5px;
+      letter-spacing: 0.5px;
     }
     td.pick-1 {
       background: rgba(37, 99, 235, 0.28);
@@ -268,22 +270,6 @@
       display: inline-block;
       flex-shrink: 0;
     }
-    .wa-box {
-      margin-top: 12px;
-      padding: 12px;
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 10px;
-    }
-    .wa-textarea {
-      width: 100%;
-      min-height: 110px;
-      resize: vertical;
-      margin-top: 8px;
-      margin-bottom: 10px;
-      font-size: 13px;
-      line-height: 1.45;
-    }
     .comment-list {
       display: flex;
       flex-direction: column;
@@ -413,7 +399,6 @@
     <div class="card" id="overallStandingsCard">
       <h2>Doğru / Yanlış Tablosu (Lig Bazlı & Genel Kazanma / Kaybetme)</h2>
       <div id="overallStandingsContainer"></div>
-      <div id="whatsappSummaryBox" class="wa-box"></div>
     </div>
 
     <div class="card" id="leagueCommentsCard">
@@ -548,7 +533,6 @@
     let draftPicks = {};
     let isAdminAuthenticated = false;
     let selectedCompletedLeagueId = "";
-    let customWhatsAppText = "";
 
     function getActiveLeague() {
       return rootState.leagues.find(l => l.id === rootState.activeLeagueId) || rootState.leagues[0];
@@ -613,7 +597,6 @@
     async function switchLeague(leagueId) {
       if (!leagueId || leagueId === rootState.activeLeagueId) return;
       rootState.activeLeagueId = leagueId;
-      customWhatsAppText = "";
       draftPicks = {};
       if (currentPlayer) {
         const league = getActiveLeague();
@@ -668,7 +651,6 @@
       );
       rootState.leagues.push(newLeague);
       rootState.activeLeagueId = newLeague.id;
-      customWhatsAppText = "";
       draftPicks = {};
       if (inputEl) inputEl.value = "";
       await saveStateToCloud();
@@ -735,7 +717,6 @@
         if (!secondConfirm) return;
 
         rootState = normalizeRootState(candidateState);
-        customWhatsAppText = "";
         draftPicks = {};
         if (currentPlayer) {
           const activeLeague = getActiveLeague();
@@ -1274,6 +1255,8 @@
           decided: 0,
           correctPercent: 0,
           wrongPercent: 0,
+          isLeagueCrown: false,
+          isLeagueBalloon: false,
           statusLabel: "Sonuç Bekleniyor",
           statusClass: "status-mid"
         };
@@ -1308,8 +1291,25 @@
         return a.name.localeCompare(b.name, "tr");
       });
 
+      if (decidedMatches > 0) {
+        const maxCorrect = Math.max(...list.map(x => x.correct));
+        const maxWrong = Math.max(...list.map(x => x.wrong));
+        list.forEach(item => {
+          item.isLeagueCrown = maxCorrect > 0 && item.correct === maxCorrect;
+          item.isLeagueBalloon = maxWrong > 0 && item.wrong === maxWrong;
+        });
+      }
+
       applyWinLossLabels(list, decidedMatches, Boolean(league.completed));
       return { list, decidedMatches };
+    }
+
+    function formatPlayerBadgesLeft(crownCount, balloonCount) {
+      const crowns = crownCount > 0 ? "👑".repeat(crownCount) : "";
+      const balloons = balloonCount > 0 ? "🎈".repeat(balloonCount) : "";
+      const combined = `${crowns}${balloons}`;
+      if (!combined) return "";
+      return `<span class="player-badges-left" title="${crownCount} lig liderliği, ${balloonCount} lig kaybedenliği">${combined}</span>`;
     }
 
     function calculateOverallStandings() {
@@ -1414,98 +1414,6 @@
       };
     }
 
-    function generateWhatsAppResultMessage() {
-      const league = getActiveLeague();
-      const overall = calculateOverallStandings();
-      const rec = calculateLeagueRecord(league);
-
-      const lines = [];
-      lines.push(`🏆 ${league.title} (${league.week})`);
-
-      if (rec.decidedMatches > 0) {
-        const maxCorrect = Math.max(...rec.list.map(x => x.correct));
-        const maxWrong = Math.max(...rec.list.map(x => x.wrong));
-        const winners = maxCorrect > 0 ? rec.list.filter(x => x.correct === maxCorrect).map(x => `${x.name} (${x.correct}D)`) : [];
-        const losers = maxWrong > 0 ? rec.list.filter(x => x.wrong === maxWrong).map(x => `${x.name} (${x.wrong}Y)`) : [];
-        if (winners.length > 0) lines.push(`👑 Lig Lideri: ${winners.join(", ")}`);
-        if (losers.length > 0) lines.push(`🎈 Lig Kaybedeni: ${losers.join(", ")}`);
-      }
-
-      if (overall.totalDecidedMatches > 0) {
-        const maxAllCorrect = Math.max(...overall.overallList.map(x => x.correct));
-        const maxAllWrong = Math.max(...overall.overallList.map(x => x.wrong));
-        const overallWinners = maxAllCorrect > 0 ? overall.overallList.filter(x => x.correct === maxAllCorrect).map(x => `${x.name} (${x.correct}D)`) : [];
-        const overallLosers = maxAllWrong > 0 ? overall.overallList.filter(x => x.wrong === maxAllWrong).map(x => `${x.name} (${x.wrong}Y)`) : [];
-        if (overallWinners.length > 0) lines.push(`🥇 Genel Kazanan: ${overallWinners.join(", ")}`);
-        if (overallLosers.length > 0) lines.push(`🍰 Genel Kaybeden: ${overallLosers.join(", ")}`);
-      } else {
-        lines.push("Henüz sonuçlanmış maç girilmedi.");
-      }
-
-      return lines.join("\n");
-    }
-
-    function renderWhatsAppSummaryBox() {
-      const box = document.getElementById("whatsappSummaryBox");
-      if (!box) return;
-
-      const defaultMsg = generateWhatsAppResultMessage();
-      if (!customWhatsAppText) {
-        customWhatsAppText = defaultMsg;
-      }
-
-      box.innerHTML = `
-        <div class="section-head">
-          <strong>💬 WhatsApp Kazanan &amp; Kaybeden Mesajı</strong>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="secondary" style="padding:7px 10px; font-size:12px;" onclick="refreshWhatsAppMessage()">Metni Yenile</button>
-            <button class="secondary" style="padding:7px 10px; font-size:12px;" onclick="copyWhatsAppMessage()">📋 Kopyala</button>
-            <button class="wa-btn" onclick="openWhatsAppShare()">WhatsApp'ta Aç</button>
-          </div>
-        </div>
-        <div class="status" style="margin-bottom:4px;">Metni düzenleyip tek tıkla kopyalayabilir veya WhatsApp paylaş ekranını açabilirsin.</div>
-        <textarea id="whatsappMessageTextarea" class="wa-textarea" oninput="customWhatsAppText = this.value">${escapeHtml(customWhatsAppText)}</textarea>
-      `;
-    }
-
-    function refreshWhatsAppMessage() {
-      customWhatsAppText = generateWhatsAppResultMessage();
-      const ta = document.getElementById("whatsappMessageTextarea");
-      if (ta) ta.value = customWhatsAppText;
-    }
-
-    async function copyWhatsAppMessage() {
-      const ta = document.getElementById("whatsappMessageTextarea");
-      const text = ta ? ta.value : customWhatsAppText;
-      customWhatsAppText = text;
-      if (!text.trim()) return;
-
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text);
-        } else if (ta) {
-          ta.select();
-          document.execCommand("copy");
-        }
-        alert("WhatsApp mesajı panoya kopyalandı.");
-      } catch (err) {
-        if (ta) {
-          ta.select();
-          document.execCommand("copy");
-        }
-        alert("Mesaj seçildi; Ctrl+C ile kopyalayabilirsin.");
-      }
-    }
-
-    function openWhatsAppShare() {
-      const ta = document.getElementById("whatsappMessageTextarea");
-      const text = (ta ? ta.value : customWhatsAppText).trim();
-      customWhatsAppText = text;
-      if (!text) return;
-      const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
-      window.open(url, "_blank", "noopener,noreferrer");
-    }
-
     function buildLeagueRecordTableHtml(lg, includeCompletedBadge) {
       const statusBadge = lg.completed && includeCompletedBadge
         ? `<span class="badge badge-done">Tamamlandı</span>`
@@ -1537,10 +1445,11 @@
                 ${lg.list.map((item, idx) => {
                   const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
                   const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+                  const leftBadges = formatPlayerBadgesLeft(item.isLeagueCrown ? 1 : 0, item.isLeagueBalloon ? 1 : 0);
                   return `
                     <tr>
                       <td><strong>${idx + 1}</strong></td>
-                      <td><strong>${escapeHtml(item.name)}</strong></td>
+                      <td>${leftBadges}<strong>${escapeHtml(item.name)}</strong></td>
                       <td><strong>${item.correct}</strong></td>
                       <td><strong>${item.wrong}</strong></td>
                       <td>${escapeHtml(cText)}</td>
@@ -1593,7 +1502,6 @@
                   <th>Toplam Yanlış</th>
                   <th>Genel Doğru %</th>
                   <th>Genel Yanlış %</th>
-                  <th>👑 / 🎈 Lig Sayacı</th>
                   <th>⚡ Ters Köşe</th>
                   <th>🤝 X Tutturma</th>
                   <th>Kazanma / Kaybetme Durumu</th>
@@ -1603,7 +1511,7 @@
                 ${overallList.map((item, idx) => {
                   const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
                   const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
-                  const counterText = `👑 ${item.crownLeagues} · 🎈 ${item.balloonLeagues}`;
+                  const leftBadges = formatPlayerBadgesLeft(item.crownLeagues, item.balloonLeagues);
                   const upsetCell = item.upsetHits > 0
                     ? `${item.upsetHits}${item.isUpsetMaster ? " · ⚡ Ters Köşe Ustası" : ""}`
                     : "0";
@@ -1613,12 +1521,11 @@
                   return `
                     <tr>
                       <td><strong>${idx + 1}</strong></td>
-                      <td><strong>${escapeHtml(item.name)}</strong></td>
+                      <td>${leftBadges}<strong>${escapeHtml(item.name)}</strong></td>
                       <td><strong>${item.correct}</strong></td>
                       <td><strong>${item.wrong}</strong></td>
                       <td>${escapeHtml(cText)}</td>
                       <td>${escapeHtml(wText)}</td>
-                      <td><strong>${escapeHtml(counterText)}</strong></td>
                       <td class="${item.isUpsetMaster ? "status-win" : ""}">${escapeHtml(upsetCell)}</td>
                       <td class="${item.isDrawMaster ? "status-win" : ""}">${escapeHtml(drawCell)}</td>
                       <td class="${item.statusClass}">${escapeHtml(item.statusLabel)}</td>
@@ -1659,7 +1566,6 @@
       }
 
       box.innerHTML = html;
-      renderWhatsAppSummaryBox();
 
       const nextOverallWrap = document.getElementById("overallTableWrap");
       if (nextOverallWrap && prevOverallScroll > 0) {
@@ -1984,7 +1890,7 @@
         : "Henüz sonuçlanmış ters köşe tahmini bulunmuyor.";
 
       const drawSummaryText = drawSummary
-        ? `${drawSummary.names.join(", ")} (${drawSummary.draws} X) — Detay: ${drawSummary.allEntries.map(e => `${e.name}: ${e.draws}`).join(", ")}`
+        ? `${drawSummary.names.join(", ")} (${drawSummary.draws} X) — Detay: ${drawSummary.allEntries.map(e => `${e.name}: ${e.draws}`).join(" | ")}`
         : "Henüz sonuçlanmış beraberlik (X) tahmini bulunmuyor.";
 
       const highestRiskText = highestRisk
@@ -2035,10 +1941,12 @@
             ${lg.list.map((item, idx) => {
               const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
               const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+              const plainBadges = `${item.isLeagueCrown ? "👑" : ""}${item.isLeagueBalloon ? "🎈" : ""}`;
+              const displayName = plainBadges ? `${plainBadges} ${item.name}` : item.name;
               return `
                 <tr>
                   <td style="text-align:center;border:1px solid #cbd5e1;">${idx + 1}</td>
-                  <td style="border:1px solid #cbd5e1;">${escapeHtml(item.name)}</td>
+                  <td style="border:1px solid #cbd5e1;">${escapeHtml(displayName)}</td>
                   <td style="text-align:center;border:1px solid #cbd5e1;">${item.correct}</td>
                   <td style="text-align:center;border:1px solid #cbd5e1;">${item.wrong}</td>
                   <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(cText)}</td>
@@ -2052,7 +1960,7 @@
       });
 
       const overallTableHtml = `
-        <tr><th colspan="10" style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;text-align:left;">Genel Toplam Doğru / Yanlış Tablosu (Tüm Ligler)</th></tr>
+        <tr><th colspan="9" style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;text-align:left;">Genel Toplam Doğru / Yanlış Tablosu (Tüm Ligler)</th></tr>
         <tr>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Sıra</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Oyuncu</th>
@@ -2060,7 +1968,6 @@
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Toplam Yanlış</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Genel Doğru %</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Genel Yanlış %</th>
-          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">👑 / 🎈 Lig Sayacı</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">⚡ Ters Köşe</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">🤝 X Tutturma</th>
           <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Kazanma / Kaybetme Durumu</th>
@@ -2068,7 +1975,8 @@
         ${overall.overallList.map((item, idx) => {
           const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
           const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
-          const counterText = `👑 ${item.crownLeagues} · 🎈 ${item.balloonLeagues}`;
+          const plainBadges = `${"👑".repeat(item.crownLeagues)}${"🎈".repeat(item.balloonLeagues)}`;
+          const displayName = plainBadges ? `${plainBadges} ${item.name}` : item.name;
           const upsetCell = item.upsetHits > 0
             ? `${item.upsetHits}${item.isUpsetMaster ? " · ⚡ Ters Köşe Ustası" : ""}`
             : "0";
@@ -2078,12 +1986,11 @@
           return `
             <tr>
               <td style="text-align:center;border:1px solid #cbd5e1;">${idx + 1}</td>
-              <td style="border:1px solid #cbd5e1;">${escapeHtml(item.name)}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(displayName)}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${item.correct}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${item.wrong}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(cText)}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(wText)}</td>
-              <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(counterText)}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(upsetCell)}</td>
               <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(drawCell)}</td>
               <td style="border:1px solid #cbd5e1;">${escapeHtml(item.statusLabel)}</td>
@@ -2218,7 +2125,7 @@
       }
 
       if (drawSummary) {
-        html += `<div><strong>🤝 Beraberlik (X) Ustası:</strong> ${escapeHtml(drawSummary.names.join(", "))} (${drawSummary.draws} X) — ${escapeHtml(drawSummary.allEntries.map(e => `${e.name}: ${e.draws}`).join(", "))}</div>`;
+        html += `<div><strong>🤝 Beraberlik (X) Ustası:</strong> ${escapeHtml(drawSummary.names.join(", "))} (${drawSummary.draws} X) — ${escapeHtml(drawSummary.allEntries.map(e => `${e.name}: ${e.draws}`).join(" | "))}</div>`;
       } else {
         html += `<div><strong>🤝 Beraberlik (X) Ustası:</strong> Henüz sonuçlanmış beraberlik (X) tahmini bulunmuyor.</div>`;
       }
