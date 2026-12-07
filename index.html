@@ -200,7 +200,6 @@
       <div class="league-bar">
         <label for="leagueSelect">Aktif Lig:</label>
         <select id="leagueSelect" onchange="switchLeague(this.value)"></select>
-        <button class="new-league-btn" onclick="createNewLeague()">+ Yeni Lig Aç</button>
       </div>
 
       <div id="loginBox" style="margin-top:12px;">
@@ -234,6 +233,11 @@
 
     <div id="adminCard" class="card hidden">
       <h2>Yönetici Paneli (<span id="adminLeagueName"></span>)</h2>
+      <h3>Yeni Lig Oluştur</h3>
+      <div class="row">
+        <input id="newLeagueNameInput" placeholder="Yeni lig adı (ör: Şampiyonlar Ligi Tahmin Ligi)" />
+        <button class="new-league-btn" onclick="createNewLeague()">+ Yeni Lig Aç</button>
+      </div>
       <h3>Lig İsimlerini Düzenle</h3>
       <div class="row">
         <select id="adminLeagueSelect" onchange="syncAdminLeagueTitleInput()"></select>
@@ -268,7 +272,7 @@
     const SUPABASE_URL = "https://pvdjiscncryrmuqhxvxg.supabase.co";
     const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB2ZGppc2NuY3J5cm11cWh4dnhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzOTk4NzAsImV4cCI6MjExMTk3NTg3MH0.XwiWki8l9Ptm9PwwQuPWXgnONqtqAfhm_ZLcclYI6hs";
     const STATE_ROW_ID = "aktif_lig";
-    const ADMIN_PIN = "9764";
+    const ADMIN_PIN = "1122";
 
     const DEFAULT_PLAYERS = [
       { name: "Mecit TARKAN", pin: "1905" },
@@ -341,6 +345,7 @@
     let rootState = normalizeRootState(null);
     let currentPlayer = null;
     let draftPicks = {};
+    let isAdminAuthenticated = false;
 
     function getActiveLeague() {
       return rootState.leagues.find(l => l.id === rootState.activeLeagueId) || rootState.leagues[0];
@@ -412,9 +417,16 @@
     }
 
     async function createNewLeague() {
-      const name = prompt("Yeni ligin adını gir (ör: Şampiyonlar Ligi Tahmin Ligi):");
-      if (!name || !name.trim()) return;
-      const cleanName = name.trim();
+      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+        alert("Yeni lig açma yetkisi yalnızca yönetici panelindedir.");
+        return;
+      }
+      const inputEl = document.getElementById("newLeagueNameInput");
+      const cleanName = (inputEl ? inputEl.value : "").trim();
+      if (!cleanName) {
+        alert("Lütfen yeni ligin adını yaz.");
+        return;
+      }
       const newLeague = createLeagueObject(
         "lig_" + Date.now(),
         cleanName,
@@ -425,9 +437,10 @@
       rootState.leagues.push(newLeague);
       rootState.activeLeagueId = newLeague.id;
       draftPicks = {};
+      if (inputEl) inputEl.value = "";
       await saveStateToCloud();
       renderAll();
-      alert(`"${cleanName}" açıldı. Yönetici panelinden maç ekleyebilirsin.`);
+      alert(`"${cleanName}" açıldı. Bu lig için maç ekleyebilirsin.`);
     }
 
     function syncAdminLeagueTitleInput() {
@@ -1334,13 +1347,16 @@
     function openAdmin() {
       const pin = prompt("Yönetici PIN kodu:");
       if (pin !== ADMIN_PIN) {
+        isAdminAuthenticated = false;
         alert("Yönetici PIN kodu hatalı.");
         return;
       }
+      isAdminAuthenticated = true;
       document.getElementById("adminCard").classList.remove("hidden");
     }
 
     function closeAdmin() {
+      isAdminAuthenticated = false;
       document.getElementById("adminCard").classList.add("hidden");
     }
 
