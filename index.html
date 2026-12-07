@@ -321,31 +321,54 @@
 
     function calculateDivergenceStats() {
       const lockedPlayers = state.players.filter(p => Boolean(state.predictions[p.name]));
+      const playerDivergence = {};
+      state.players.forEach(p => {
+        playerDivergence[p.name] = { count: 0, evaluated: 0, percent: 0 };
+      });
+
       if (lockedPlayers.length < 2 || state.matches.length === 0) {
-        return { evaluated: 0, divergentCount: 0, percent: 0 };
+        return { evaluated: 0, divergentCount: 0, percent: 0, playerDivergence };
       }
 
       let evaluated = 0;
       let divergentCount = 0;
 
       state.matches.forEach(m => {
-        const choices = new Set();
+        const freq = {};
         let count = 0;
         lockedPlayers.forEach(p => {
           const val = state.predictions[p.name][m.id];
           if (val) {
-            choices.add(val);
+            freq[val] = (freq[val] || 0) + 1;
             count++;
           }
         });
+
         if (count >= 2) {
           evaluated++;
-          if (choices.size > 1) divergentCount++;
+          const distinctValues = Object.keys(freq);
+          if (distinctValues.length > 1) divergentCount++;
+
+          const maxFreq = Math.max(...Object.values(freq));
+          lockedPlayers.forEach(p => {
+            const val = state.predictions[p.name][m.id];
+            if (val) {
+              playerDivergence[p.name].evaluated++;
+              if (distinctValues.length > 1 && freq[val] < maxFreq) {
+                playerDivergence[p.name].count++;
+              }
+            }
+          });
         }
       });
 
+      state.players.forEach(p => {
+        const info = playerDivergence[p.name];
+        info.percent = info.evaluated > 0 ? Math.round((info.count / info.evaluated) * 100) : 0;
+      });
+
       const percent = evaluated > 0 ? Math.round((divergentCount / evaluated) * 100) : 0;
-      return { evaluated, divergentCount, percent };
+      return { evaluated, divergentCount, percent, playerDivergence };
     }
 
     function renderGroupSection() {
@@ -372,15 +395,17 @@
       const losers = state.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
       const divStats = calculateDivergenceStats();
 
-      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th></tr></thead><tbody>`;
+      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th><th>Aykırı %</th></tr></thead><tbody>`;
       state.players.forEach(p => {
         const picks = state.predictions[p.name];
+        const pDiv = divStats.playerDivergence[p.name];
+        const aykiriText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
         html += `<tr><td><strong>${p.name}</strong></td>`;
         state.matches.forEach(m => {
           const cellVal = picks ? (picks[m.id] || "-") : "Gizli";
           html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${cellVal}</td>`;
         });
-        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td></tr>`;
+        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${aykiriText}</td></tr>`;
       });
       html += `</tbody></table></div>`;
 
