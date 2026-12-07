@@ -353,10 +353,24 @@
     }
     .sim-card {
       margin-top: 14px;
-      padding: 14px;
+      padding: 12px 14px;
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 10px;
+    }
+    .sim-toggle-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    .sim-body {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #334155;
     }
     .sim-head {
       display: flex;
@@ -752,6 +766,7 @@
     let draftPicks = {};
     let lockConfirmed = false;
     let simResults = {};
+    let isScenarioSimOpen = false;
     let isAdminAuthenticated = false;
     let selectedCompletedLeagueId = "";
 
@@ -829,6 +844,7 @@
       draftPicks = {};
       lockConfirmed = false;
       simResults = {};
+      isScenarioSimOpen = false;
       if (currentPlayer) {
         const league = getActiveLeague();
         const existing = league.predictions[currentPlayer];
@@ -886,6 +902,7 @@
       draftPicks = {};
       lockConfirmed = false;
       simResults = {};
+      isScenarioSimOpen = false;
       if (inputEl) inputEl.value = "";
       await saveStateToCloud();
       renderAll();
@@ -954,6 +971,7 @@
         draftPicks = {};
         lockConfirmed = false;
         simResults = {};
+        isScenarioSimOpen = false;
         if (currentPlayer) {
           const activeLeague = getActiveLeague();
           const existing = activeLeague.predictions[currentPlayer];
@@ -1219,6 +1237,7 @@
       draftPicks = existing ? { ...existing } : {};
       lockConfirmed = false;
       simResults = {};
+      isScenarioSimOpen = false;
       document.getElementById("pinInput").value = "";
       renderAll();
     }
@@ -1228,6 +1247,7 @@
       draftPicks = {};
       lockConfirmed = false;
       simResults = {};
+      isScenarioSimOpen = false;
       const curInput = document.getElementById("selfCurrentPinInput");
       const nextInput = document.getElementById("selfNewPinInput");
       if (curInput) curInput.value = "";
@@ -1349,6 +1369,12 @@
       renderAll();
     }
 
+    function toggleScenarioSimulator() {
+      if (!currentPlayer) return;
+      isScenarioSimOpen = !isScenarioSimOpen;
+      renderScenarioSimulator();
+    }
+
     function setSimMatchResult(matchId, code) {
       if (!currentPlayer) return;
       if (!code) {
@@ -1377,6 +1403,24 @@
       const league = getActiveLeague();
       const simMatches = (league.matches || []).filter(m => !m.result);
       const activeSimCount = simMatches.filter(m => Boolean(simResults[m.id])).length;
+
+      const toggleHeaderHtml = `
+        <div class="sim-toggle-bar" onclick="toggleScenarioSimulator()" role="button" tabindex="0" aria-expanded="${isScenarioSimOpen ? "true" : "false"}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleScenarioSimulator();}">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong>🧪 Senaryo Simülatörü ("Ne Olursa Ne Olur?")</strong>
+            <span class="badge badge-sim">${activeSimCount} / ${simMatches.length} bekleyen maç simüle edildi</span>
+          </div>
+          <button type="button" class="secondary" style="padding:6px 11px; font-size:12px;" onclick="event.stopPropagation(); toggleScenarioSimulator();">
+            ${isScenarioSimOpen ? "Gizle ▲" : "Aç ▼"}
+          </button>
+        </div>
+      `;
+
+      if (!isScenarioSimOpen) {
+        box.innerHTML = toggleHeaderHtml;
+        box.classList.remove("hidden");
+        return;
+      }
 
       const simRows = (league.players || []).map(p => {
         const picks = league.predictions[p.name] || {};
@@ -1424,10 +1468,10 @@
               <div class="sim-match-row">
                 <span><strong>${escapeHtml(m.home)}</strong> vs <strong>${escapeHtml(m.away)}</strong></span>
                 <div class="sim-btn-group">
-                  <button class="sim-btn ${cur === "1" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', '1')">1</button>
-                  <button class="sim-btn ${cur === "X" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', 'X')">X</button>
-                  <button class="sim-btn ${cur === "2" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', '2')">2</button>
-                  <button class="sim-btn-clear" onclick="setSimMatchResult('${m.id}', '')">Temizle</button>
+                  <button type="button" class="sim-btn ${cur === "1" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', '1')">1</button>
+                  <button type="button" class="sim-btn ${cur === "X" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', 'X')">X</button>
+                  <button type="button" class="sim-btn ${cur === "2" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', '2')">2</button>
+                  <button type="button" class="sim-btn-clear" onclick="setSimMatchResult('${m.id}', '')">Temizle</button>
                 </div>
               </div>
             `;
@@ -1456,32 +1500,29 @@
       }).join("");
 
       box.innerHTML = `
-        <div class="sim-head">
-          <div>
-            <strong>🧪 Senaryo Simülatörü ("Ne Olursa Ne Olur?")</strong>
-            <div class="status" style="margin:2px 0 0 0;">Yalnızca senin ekranında çalışır; veritabanındaki maç sonuçlarını değiştirmez.</div>
+        ${toggleHeaderHtml}
+        <div class="sim-body">
+          <div class="sim-head">
+            <div class="status" style="margin:0;">Yalnızca senin ekranında çalışır; veritabanındaki maç sonuçlarını değiştirmez.</div>
+            <button type="button" class="secondary" style="padding:6px 10px; font-size:12px;" onclick="resetSimResults()">Simülasyonu Sıfırla</button>
           </div>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <span class="badge badge-sim">${activeSimCount} / ${simMatches.length} bekleyen maç simüle edildi</span>
-            <button class="secondary" style="padding:6px 10px; font-size:12px;" onclick="resetSimResults()">Simülasyonu Sıfırla</button>
+          <div class="sim-match-list">${matchControlsHtml}</div>
+          ${loserNoticeHtml}
+          <div class="table-wrap">
+            <table class="sticky-name-table">
+              <thead>
+                <tr>
+                  <th>Sıra</th>
+                  <th>Oyuncu</th>
+                  <th>Doğru</th>
+                  <th>Yanlış</th>
+                  <th>Değerlendirilen</th>
+                  <th>Senaryo Notu</th>
+                </tr>
+              </thead>
+              <tbody>${tableRowsHtml}</tbody>
+            </table>
           </div>
-        </div>
-        <div class="sim-match-list">${matchControlsHtml}</div>
-        ${loserNoticeHtml}
-        <div class="table-wrap">
-          <table class="sticky-name-table">
-            <thead>
-              <tr>
-                <th>Sıra</th>
-                <th>Oyuncu</th>
-                <th>Doğru</th>
-                <th>Yanlış</th>
-                <th>Değerlendirilen</th>
-                <th>Senaryo Notu</th>
-              </tr>
-            </thead>
-            <tbody>${tableRowsHtml}</tbody>
-          </table>
         </div>
       `;
       box.classList.remove("hidden");
