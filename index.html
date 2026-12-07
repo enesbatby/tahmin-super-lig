@@ -60,17 +60,22 @@
     }
     .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
     .user-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    input, select, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; font-size: 14px; }
-    input, select { background: #0f172a; color: #f8fafc; flex: 1; min-width: 120px; }
+    input, select, button, textarea { padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; font-size: 14px; }
+    input, select, textarea { background: #0f172a; color: #f8fafc; flex: 1; min-width: 120px; }
     button { background: #16a34a; color: #fff; border: none; font-weight: 600; cursor: pointer; }
     button:hover { background: #15803d; }
     button.secondary { background: #334155; }
     button.secondary:hover { background: #475569; }
     button.danger { background: #dc2626; }
+    button.danger:hover { background: #b91c1c; }
+    button.small-danger { background: #dc2626; padding: 5px 9px; font-size: 12px; border-radius: 6px; }
+    button.small-danger:hover { background: #b91c1c; }
     button.export-btn { background: #2563eb; padding: 8px 12px; font-size: 13px; }
     button.export-btn:hover { background: #1d4ed8; }
     button.new-league-btn { background: #0284c7; padding: 8px 12px; font-size: 13px; }
     button.new-league-btn:hover { background: #0369a1; }
+    button.wa-btn { background: #15803d; padding: 8px 12px; font-size: 13px; }
+    button.wa-btn:hover { background: #166534; }
     .check-row {
       display: flex;
       align-items: center;
@@ -94,6 +99,8 @@
     .picks button { flex: 1; background: #1e293b; border: 1px solid #475569; }
     .picks button.active { background: #2563eb; border-color: #3b82f6; }
     .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: #334155; }
+    .badge-ok { background: rgba(22, 163, 74, 0.25); color: #86efac; border: 1px solid rgba(134, 239, 172, 0.35); font-weight: 600; }
+    .badge-wait { background: rgba(100, 116, 139, 0.25); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
     .badge-done { background: #991b1b; color: #fecaca; font-weight: 700; }
     .status { font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
     .table-wrap { width: 100%; overflow-x: auto; margin-top: 8px; -webkit-overflow-scrolling: touch; }
@@ -261,6 +268,54 @@
       display: inline-block;
       flex-shrink: 0;
     }
+    .wa-box {
+      margin-top: 12px;
+      padding: 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+    }
+    .wa-textarea {
+      width: 100%;
+      min-height: 110px;
+      resize: vertical;
+      margin-top: 8px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .comment-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .comment-item {
+      padding: 10px 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+    }
+    .comment-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .comment-meta-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .comment-text {
+      font-size: 13px;
+      color: #f8fafc;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -318,6 +373,8 @@
         <input id="leagueCompletedCheckbox" type="checkbox" onchange="toggleLeagueCompleted(this.checked)" />
         <span>Bu ligi <strong>Tamamlandı</strong> olarak işaretle (kesin kaybedeni "Bu Ligin Kaybedeni" olarak göster)</span>
       </label>
+      <h3>Oyuncu PIN Görünümü, Sıfırlama ve Tahmin Durumu</h3>
+      <div id="adminPlayersList"></div>
       <h3>Yeni Lig Oluştur</h3>
       <div class="row">
         <input id="newLeagueNameInput" placeholder="Yeni lig adı (ör: Şampiyonlar Ligi Tahmin Ligi)" />
@@ -356,6 +413,27 @@
     <div class="card" id="overallStandingsCard">
       <h2>Doğru / Yanlış Tablosu (Lig Bazlı & Genel Kazanma / Kaybetme)</h2>
       <div id="overallStandingsContainer"></div>
+      <div id="whatsappSummaryBox" class="wa-box"></div>
+    </div>
+
+    <div class="card" id="leagueCommentsCard">
+      <div class="section-head">
+        <h2>Lig Yorumları (<span id="commentsLeagueLabel"></span>)</h2>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <span id="commentCountBadge" class="badge">0 yorum</span>
+          <button id="clearCommentsBtn" class="small-danger hidden" onclick="clearAllLeagueComments()">Tümünü Temizle</button>
+        </div>
+      </div>
+      <div class="status">Bu ligdeki oyuncular burada birbirleriyle sohbet edebilir.</div>
+      <div id="commentAuthorInfo" class="status"></div>
+      <div class="row">
+        <input id="commentNameInput" placeholder="Adın (giriş yapmadıysan yazabilirsin)" maxlength="40" />
+      </div>
+      <div class="row">
+        <textarea id="commentTextInput" placeholder="Bu lig hakkında yorumunu veya şakanı yaz..."></textarea>
+        <button onclick="addLeagueComment()">Yorum Gönder</button>
+      </div>
+      <div id="leagueCommentsList" class="comment-list"></div>
     </div>
   </div>
 
@@ -394,15 +472,40 @@
       { id: "m17", home: "Stuttgart", away: "Lille", result: "" }
     ];
 
-    function createLeagueObject(id, title, week, matches, predictions, completed) {
+    function normalizePlayersList(rawPlayers) {
+      const source = Array.isArray(rawPlayers) && rawPlayers.length > 0 ? rawPlayers : DEFAULT_PLAYERS;
+      return source.map((p, idx) => {
+        const fallback = DEFAULT_PLAYERS[idx] || { name: `Oyuncu ${idx + 1}`, pin: "1234" };
+        const cleanPin = String((p && p.pin) ?? fallback.pin).trim() || fallback.pin;
+        return {
+          name: String((p && p.name) ?? fallback.name),
+          pin: cleanPin
+        };
+      });
+    }
+
+    function normalizeCommentsList(rawComments) {
+      if (!Array.isArray(rawComments)) return [];
+      return rawComments
+        .filter(c => c && typeof c === "object" && String(c.text || "").trim())
+        .map((c, idx) => ({
+          id: String(c.id || ("c_" + idx + "_" + Date.now())),
+          author: String(c.author || "Misafir").trim(),
+          text: String(c.text || "").trim(),
+          createdAt: String(c.createdAt || "")
+        }));
+    }
+
+    function createLeagueObject(id, title, week, matches, predictions, completed, players, comments) {
       return {
         id,
         title: title || "Süper Lig Tahmin Ligi",
         week: week || "Bu Haftanın Maçları",
         completed: Boolean(completed),
-        players: structuredClone(DEFAULT_PLAYERS),
+        players: normalizePlayersList(players),
         matches: structuredClone(matches || DEFAULT_MATCHES),
-        predictions: structuredClone(predictions || {})
+        predictions: structuredClone(predictions || {}),
+        comments: normalizeCommentsList(comments)
       };
     }
 
@@ -414,7 +517,9 @@
           lg.week,
           lg.matches,
           lg.predictions,
-          lg.completed
+          lg.completed,
+          lg.players,
+          lg.comments
         ));
         const activeId = leagues.some(l => l.id === raw.activeLeagueId) ? raw.activeLeagueId : leagues[0].id;
         return { activeLeagueId: activeId, leagues };
@@ -426,7 +531,9 @@
         raw && raw.week ? raw.week : "Bu Haftanın Maçları",
         raw && Array.isArray(raw.matches) && raw.matches.length > 0 ? raw.matches : DEFAULT_MATCHES,
         raw && raw.predictions && typeof raw.predictions === "object" ? raw.predictions : {},
-        raw && raw.completed
+        raw && raw.completed,
+        raw && raw.players,
+        raw && raw.comments
       );
       return {
         activeLeagueId: migratedLeague.id,
@@ -441,9 +548,14 @@
     let draftPicks = {};
     let isAdminAuthenticated = false;
     let selectedCompletedLeagueId = "";
+    let customWhatsAppText = "";
 
     function getActiveLeague() {
       return rootState.leagues.find(l => l.id === rootState.activeLeagueId) || rootState.leagues[0];
+    }
+
+    function isAdminPanelOpen() {
+      return Boolean(isAdminAuthenticated && !document.getElementById("adminCard").classList.contains("hidden"));
     }
 
     function setStatus(msg) {
@@ -501,6 +613,7 @@
     async function switchLeague(leagueId) {
       if (!leagueId || leagueId === rootState.activeLeagueId) return;
       rootState.activeLeagueId = leagueId;
+      customWhatsAppText = "";
       draftPicks = {};
       if (currentPlayer) {
         const league = getActiveLeague();
@@ -512,7 +625,7 @@
     }
 
     async function toggleLeagueCompleted(isChecked) {
-      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+      if (!isAdminPanelOpen()) {
         alert("Bu işlem yalnızca yönetici panelinden yapılabilir.");
         return;
       }
@@ -533,7 +646,7 @@
     }
 
     async function createNewLeague() {
-      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+      if (!isAdminPanelOpen()) {
         alert("Yeni lig açma yetkisi yalnızca yönetici panelindedir.");
         return;
       }
@@ -549,10 +662,13 @@
         "1. Hafta",
         [],
         {},
-        false
+        false,
+        getActiveLeague().players,
+        []
       );
       rootState.leagues.push(newLeague);
       rootState.activeLeagueId = newLeague.id;
+      customWhatsAppText = "";
       draftPicks = {};
       if (inputEl) inputEl.value = "";
       await saveStateToCloud();
@@ -561,7 +677,7 @@
     }
 
     function downloadBackupJson() {
-      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+      if (!isAdminPanelOpen()) {
         alert("Yedek indirme yetkisi yalnızca yönetici panelindedir.");
         return;
       }
@@ -582,7 +698,7 @@
     }
 
     function triggerRestoreJson() {
-      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+      if (!isAdminPanelOpen()) {
         alert("Yedek geri yükleme yetkisi yalnızca yönetici panelindedir.");
         return;
       }
@@ -594,7 +710,7 @@
     }
 
     async function handleRestoreJsonFile(event) {
-      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+      if (!isAdminPanelOpen()) {
         alert("Yedek geri yükleme yetkisi yalnızca yönetici panelindedir.");
         return;
       }
@@ -619,6 +735,7 @@
         if (!secondConfirm) return;
 
         rootState = normalizeRootState(candidateState);
+        customWhatsAppText = "";
         draftPicks = {};
         if (currentPlayer) {
           const activeLeague = getActiveLeague();
@@ -641,6 +758,60 @@
       if (target) {
         document.getElementById("leagueTitleInput").value = target.title;
       }
+    }
+
+    async function updatePlayerPin(playerIndex) {
+      if (!isAdminPanelOpen()) {
+        alert("PIN güncelleme yetkisi yalnızca yönetici panelindedir.");
+        return;
+      }
+      const league = getActiveLeague();
+      const player = league.players[playerIndex];
+      if (!player) return;
+
+      const inputEl = document.getElementById(`pinResetInput_${playerIndex}`);
+      const nextPin = (inputEl ? inputEl.value : "").trim();
+      if (!nextPin) {
+        alert(`${player.name} için yeni PIN gir.`);
+        return;
+      }
+
+      rootState.leagues.forEach(lg => {
+        if (lg.players && lg.players[playerIndex]) {
+          lg.players[playerIndex].pin = nextPin;
+        }
+      });
+
+      await saveStateToCloud();
+      renderAll();
+      alert(`${player.name} için yeni PIN (${nextPin}) kaydedildi.`);
+    }
+
+    function renderAdminPlayers() {
+      const box = document.getElementById("adminPlayersList");
+      if (!box) return;
+      const league = getActiveLeague();
+
+      box.innerHTML = league.players.map((p, idx) => {
+        const isLocked = Boolean(league.predictions[p.name]);
+        const lockBadge = isLocked
+          ? `<span class="badge badge-ok">Tahmin Kilitli</span>`
+          : `<span class="badge badge-wait">Tahmin Bekleniyor</span>`;
+
+        return `
+          <div class="match-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong>${escapeHtml(p.name)}</strong>
+              ${lockBadge}
+              <span class="badge">Mevcut PIN: <strong>${escapeHtml(p.pin)}</strong></span>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <input id="pinResetInput_${idx}" type="text" maxlength="6" placeholder="Yeni PIN" value="${escapeHtml(p.pin)}" style="max-width:110px; min-width:90px; padding:8px 10px;" />
+              <button class="secondary" onclick="updatePlayerPin(${idx})">PIN Kaydet</button>
+            </div>
+          </div>
+        `;
+      }).join("");
     }
 
     function loginPlayer() {
@@ -808,8 +979,10 @@
       }
 
       renderGroupSection();
+      renderAdminPlayers();
       renderAdminMatches();
       renderOverallStandings();
+      renderLeagueComments();
     }
 
     function renderMatches() {
@@ -1241,6 +1414,98 @@
       };
     }
 
+    function generateWhatsAppResultMessage() {
+      const league = getActiveLeague();
+      const overall = calculateOverallStandings();
+      const rec = calculateLeagueRecord(league);
+
+      const lines = [];
+      lines.push(`🏆 ${league.title} (${league.week})`);
+
+      if (rec.decidedMatches > 0) {
+        const maxCorrect = Math.max(...rec.list.map(x => x.correct));
+        const maxWrong = Math.max(...rec.list.map(x => x.wrong));
+        const winners = maxCorrect > 0 ? rec.list.filter(x => x.correct === maxCorrect).map(x => `${x.name} (${x.correct}D)`) : [];
+        const losers = maxWrong > 0 ? rec.list.filter(x => x.wrong === maxWrong).map(x => `${x.name} (${x.wrong}Y)`) : [];
+        if (winners.length > 0) lines.push(`👑 Lig Lideri: ${winners.join(", ")}`);
+        if (losers.length > 0) lines.push(`🎈 Lig Kaybedeni: ${losers.join(", ")}`);
+      }
+
+      if (overall.totalDecidedMatches > 0) {
+        const maxAllCorrect = Math.max(...overall.overallList.map(x => x.correct));
+        const maxAllWrong = Math.max(...overall.overallList.map(x => x.wrong));
+        const overallWinners = maxAllCorrect > 0 ? overall.overallList.filter(x => x.correct === maxAllCorrect).map(x => `${x.name} (${x.correct}D)`) : [];
+        const overallLosers = maxAllWrong > 0 ? overall.overallList.filter(x => x.wrong === maxAllWrong).map(x => `${x.name} (${x.wrong}Y)`) : [];
+        if (overallWinners.length > 0) lines.push(`🥇 Genel Kazanan: ${overallWinners.join(", ")}`);
+        if (overallLosers.length > 0) lines.push(`🍰 Genel Kaybeden: ${overallLosers.join(", ")}`);
+      } else {
+        lines.push("Henüz sonuçlanmış maç girilmedi.");
+      }
+
+      return lines.join("\n");
+    }
+
+    function renderWhatsAppSummaryBox() {
+      const box = document.getElementById("whatsappSummaryBox");
+      if (!box) return;
+
+      const defaultMsg = generateWhatsAppResultMessage();
+      if (!customWhatsAppText) {
+        customWhatsAppText = defaultMsg;
+      }
+
+      box.innerHTML = `
+        <div class="section-head">
+          <strong>💬 WhatsApp Kazanan &amp; Kaybeden Mesajı</strong>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="secondary" style="padding:7px 10px; font-size:12px;" onclick="refreshWhatsAppMessage()">Metni Yenile</button>
+            <button class="secondary" style="padding:7px 10px; font-size:12px;" onclick="copyWhatsAppMessage()">📋 Kopyala</button>
+            <button class="wa-btn" onclick="openWhatsAppShare()">WhatsApp'ta Aç</button>
+          </div>
+        </div>
+        <div class="status" style="margin-bottom:4px;">Metni düzenleyip tek tıkla kopyalayabilir veya WhatsApp paylaş ekranını açabilirsin.</div>
+        <textarea id="whatsappMessageTextarea" class="wa-textarea" oninput="customWhatsAppText = this.value">${escapeHtml(customWhatsAppText)}</textarea>
+      `;
+    }
+
+    function refreshWhatsAppMessage() {
+      customWhatsAppText = generateWhatsAppResultMessage();
+      const ta = document.getElementById("whatsappMessageTextarea");
+      if (ta) ta.value = customWhatsAppText;
+    }
+
+    async function copyWhatsAppMessage() {
+      const ta = document.getElementById("whatsappMessageTextarea");
+      const text = ta ? ta.value : customWhatsAppText;
+      customWhatsAppText = text;
+      if (!text.trim()) return;
+
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else if (ta) {
+          ta.select();
+          document.execCommand("copy");
+        }
+        alert("WhatsApp mesajı panoya kopyalandı.");
+      } catch (err) {
+        if (ta) {
+          ta.select();
+          document.execCommand("copy");
+        }
+        alert("Mesaj seçildi; Ctrl+C ile kopyalayabilirsin.");
+      }
+    }
+
+    function openWhatsAppShare() {
+      const ta = document.getElementById("whatsappMessageTextarea");
+      const text = (ta ? ta.value : customWhatsAppText).trim();
+      customWhatsAppText = text;
+      if (!text) return;
+      const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+
     function buildLeagueRecordTableHtml(lg, includeCompletedBadge) {
       const statusBadge = lg.completed && includeCompletedBadge
         ? `<span class="badge badge-done">Tamamlandı</span>`
@@ -1394,11 +1659,144 @@
       }
 
       box.innerHTML = html;
+      renderWhatsAppSummaryBox();
 
       const nextOverallWrap = document.getElementById("overallTableWrap");
       if (nextOverallWrap && prevOverallScroll > 0) {
         nextOverallWrap.scrollLeft = prevOverallScroll;
       }
+    }
+
+    function canDeleteComment(comment) {
+      if (!comment) return false;
+      if (isAdminPanelOpen()) return true;
+      return Boolean(currentPlayer && comment.author === currentPlayer);
+    }
+
+    async function deleteLeagueComment(commentId) {
+      const league = getActiveLeague();
+      const comments = normalizeCommentsList(league.comments);
+      const target = comments.find(c => c.id === commentId);
+      if (!target || !canDeleteComment(target)) {
+        alert("Bu yorumu yalnızca sahibi veya yönetici silebilir.");
+        return;
+      }
+      if (!confirm("Bu yorumu silmek istiyor musun?")) return;
+
+      league.comments = comments.filter(c => c.id !== commentId);
+      await saveStateToCloud();
+      renderLeagueComments();
+    }
+
+    async function clearAllLeagueComments() {
+      if (!isAdminPanelOpen()) {
+        alert("Tüm yorumları temizleme yetkisi yalnızca yönetici panelindedir.");
+        return;
+      }
+      const league = getActiveLeague();
+      const comments = normalizeCommentsList(league.comments);
+      if (comments.length === 0) return;
+
+      if (!confirm(`"${league.title}" ligindeki tüm yorumlar (${comments.length} adet) silinsin mi?`)) return;
+
+      league.comments = [];
+      await saveStateToCloud();
+      renderLeagueComments();
+    }
+
+    function renderLeagueComments() {
+      const league = getActiveLeague();
+      const comments = normalizeCommentsList(league.comments);
+
+      const labelEl = document.getElementById("commentsLeagueLabel");
+      if (labelEl) labelEl.textContent = league.title;
+
+      const countBadge = document.getElementById("commentCountBadge");
+      if (countBadge) countBadge.textContent = `${comments.length} yorum`;
+
+      const clearBtn = document.getElementById("clearCommentsBtn");
+      if (clearBtn) {
+        clearBtn.classList.toggle("hidden", !(isAdminPanelOpen() && comments.length > 0));
+      }
+
+      const authorInfo = document.getElementById("commentAuthorInfo");
+      const nameInput = document.getElementById("commentNameInput");
+      if (currentPlayer) {
+        if (authorInfo) authorInfo.textContent = `Giriş yapılan oyuncu: ${currentPlayer}`;
+        if (nameInput) nameInput.classList.add("hidden");
+      } else {
+        if (authorInfo) authorInfo.textContent = "Giriş yapmadan da adını yazıp yorum bırakabilirsin.";
+        if (nameInput) nameInput.classList.remove("hidden");
+      }
+
+      const listEl = document.getElementById("leagueCommentsList");
+      if (!listEl) return;
+
+      if (comments.length === 0) {
+        listEl.innerHTML = `<div class="status" style="margin-bottom:0;">Bu ligde henüz yorum yok. İlk mesajı sen yaz!</div>`;
+        return;
+      }
+
+      listEl.innerHTML = comments.map(c => {
+        const timeText = c.createdAt ? formatCommentTime(c.createdAt) : "";
+        const delBtnHtml = canDeleteComment(c)
+          ? `<button class="small-danger" onclick="deleteLeagueComment('${escapeHtml(c.id)}')">Sil</button>`
+          : "";
+        return `
+          <div class="comment-item">
+            <div class="comment-meta">
+              <strong>${escapeHtml(c.author)}</strong>
+              <span class="comment-meta-right">
+                <span>${escapeHtml(timeText)}</span>
+                ${delBtnHtml}
+              </span>
+            </div>
+            <div class="comment-text">${escapeHtml(c.text)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function formatCommentTime(isoStr) {
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleString("tr-TR", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    async function addLeagueComment() {
+      const league = getActiveLeague();
+      const textEl = document.getElementById("commentTextInput");
+      const nameEl = document.getElementById("commentNameInput");
+
+      const text = (textEl ? textEl.value : "").trim();
+      if (!text) {
+        alert("Lütfen bir yorum yaz.");
+        return;
+      }
+
+      const author = currentPlayer
+        ? currentPlayer
+        : ((nameEl ? nameEl.value : "").trim() || "Misafir");
+
+      if (!Array.isArray(league.comments)) {
+        league.comments = [];
+      }
+
+      league.comments.push({
+        id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        author,
+        text,
+        createdAt: new Date().toISOString()
+      });
+
+      if (textEl) textEl.value = "";
+      await saveStateToCloud();
+      renderLeagueComments();
     }
 
     function getShortPlayerName(fullName) {
@@ -1851,11 +2249,14 @@
         return;
       }
       isAdminAuthenticated = true;
+      renderAdminPlayers();
+      renderLeagueComments();
       document.getElementById("adminCard").classList.remove("hidden");
     }
 
     function closeAdmin() {
       isAdminAuthenticated = false;
+      renderLeagueComments();
       document.getElementById("adminCard").classList.add("hidden");
     }
 
@@ -1907,7 +2308,7 @@
     }
 
     async function resetWeekPredictions() {
-      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
+      if (!isAdminPanelOpen()) {
         alert("Bu işlem yalnızca yönetici panelinden yapılabilir.");
         return;
       }
