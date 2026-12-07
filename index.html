@@ -76,6 +76,55 @@
       flex-direction: column;
       gap: 4px;
     }
+    .pie-card {
+      margin-top: 14px;
+      padding: 14px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+    }
+    .pie-layout {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .pie-svg-wrap {
+      width: 210px;
+      height: 210px;
+      flex: 0 0 210px;
+    }
+    .pie-svg-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .pie-legend {
+      flex: 1;
+      min-width: 240px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pie-legend-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .pie-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -173,6 +222,8 @@
       ],
       predictions: {}
     };
+
+    const PIE_COLORS = ["#2563eb", "#eab308", "#9333ea", "#ec4899", "#14b8a6", "#f97316"];
 
     let state = structuredClone(DEFAULT_STATE);
     let currentPlayer = null;
@@ -330,203 +381,26 @@
       const lockedPlayers = state.players.filter(p => Boolean(state.predictions[p.name]));
       const playerDivergence = {};
       const soloMatchesByPlayer = {};
+      const pairwiseDiffCounts = {};
+
       state.players.forEach(p => {
-        playerDivergence[p.name] = { count: 0, evaluated: 0, percent: 0 };
+        playerDivergence[p.name] = { count: 0, evaluated: 0, percent: 0, pairwiseDiffTotal: 0, piePercent: 0 };
         soloMatchesByPlayer[p.name] = [];
+        pairwiseDiffCounts[p.name] = 0;
       });
 
       if (lockedPlayers.length < 2 || state.matches.length === 0) {
-        return { evaluated: 0, divergentCount: 0, percent: 0, playerDivergence, soloMatchesByPlayer };
+        return {
+          evaluated: 0,
+          divergentCount: 0,
+          percent: 0,
+          playerDivergence,
+          soloMatchesByPlayer,
+          totalPairwiseDiffs: 0
+        };
       }
 
       let evaluated = 0;
       let divergentCount = 0;
 
       state.matches.forEach(m => {
-        const freq = {};
-        let count = 0;
-        lockedPlayers.forEach(p => {
-          const val = state.predictions[p.name][m.id];
-          if (val) {
-            freq[val] = (freq[val] || 0) + 1;
-            count++;
-          }
-        });
-
-        if (count >= 2) {
-          evaluated++;
-          const distinctValues = Object.keys(freq);
-          if (distinctValues.length > 1) divergentCount++;
-
-          const maxFreq = Math.max(...Object.values(freq));
-          const matchLabel = `${m.home.slice(0,6)}-${m.away.slice(0,6)}`;
-
-          lockedPlayers.forEach(p => {
-            const val = state.predictions[p.name][m.id];
-            if (val) {
-              playerDivergence[p.name].evaluated++;
-              if (distinctValues.length > 1 && freq[val] < maxFreq) {
-                playerDivergence[p.name].count++;
-              }
-              if (distinctValues.length > 1 && freq[val] === 1) {
-                soloMatchesByPlayer[p.name].push(`${matchLabel} (${val})`);
-              }
-            }
-          });
-        }
-      });
-
-      state.players.forEach(p => {
-        const info = playerDivergence[p.name];
-        info.percent = info.evaluated > 0 ? Math.round((info.count / info.evaluated) * 100) : 0;
-      });
-
-      const percent = evaluated > 0 ? Math.round((divergentCount / evaluated) * 100) : 0;
-      return { evaluated, divergentCount, percent, playerDivergence, soloMatchesByPlayer };
-    }
-
-    function renderGroupSection() {
-      const canSee = Boolean(currentPlayer && state.predictions[currentPlayer]);
-      document.getElementById("groupLockNotice").classList.toggle("hidden", canSee);
-      const box = document.getElementById("groupTableContainer");
-      box.classList.toggle("hidden", !canSee);
-      if (!canSee) return;
-
-      const prevWrap = document.getElementById("groupTableWrap");
-      const prevScroll = prevWrap ? prevWrap.scrollLeft : 0;
-
-      const wrongCounts = {};
-      state.players.forEach(p => {
-        const picks = state.predictions[p.name] || {};
-        let wrong = 0;
-        state.matches.forEach(m => {
-          if (m.result && picks[m.id] && picks[m.id] !== m.result) wrong++;
-        });
-        wrongCounts[p.name] = wrong;
-      });
-
-      const maxWrong = Math.max(0, ...Object.values(wrongCounts));
-      const losers = state.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
-      const divStats = calculateDivergenceStats();
-
-      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th><th>Kaybetme İhtimali</th></tr></thead><tbody>`;
-      state.players.forEach(p => {
-        const picks = state.predictions[p.name];
-        const pDiv = divStats.playerDivergence[p.name];
-        const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
-        html += `<tr><td><strong>${p.name}</strong></td>`;
-        state.matches.forEach(m => {
-          const cellVal = picks ? (picks[m.id] || "-") : "Gizli";
-          html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${cellVal}</td>`;
-        });
-        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${ihtimalText}</td></tr>`;
-      });
-      html += `</tbody></table></div>`;
-
-      html += `<div class="summary-box">`;
-      if (divStats.evaluated > 0) {
-        html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> %${divStats.percent} (${divStats.evaluated} maçın ${divStats.divergentCount} tanesinde farklı tahmin yapıldı)</div>`;
-        const soloLines = state.players
-          .map(p => ({ name: p.name, items: divStats.soloMatchesByPlayer[p.name] || [] }))
-          .filter(entry => entry.items.length > 0);
-
-        if (soloLines.length > 0) {
-          html += `<div><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong><ul class="solo-list">${
-            soloLines.map(entry => `<li><strong>${entry.name}:</strong> ${entry.items.join(", ")}</li>`).join("")
-          }</ul></div>`;
-        } else {
-          html += `<div><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong> Şu an tek başına farklı oynanan maç yok.</div>`;
-        }
-      } else {
-        html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> En az 2 oyuncu tahminini kilitlediğinde hesaplanır.</div>`;
-      }
-      if (losers.length > 0) {
-        html += `<div><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${losers.join(", ")}</div>`;
-      }
-      html += `</div>`;
-
-      box.innerHTML = html;
-
-      const nextWrap = document.getElementById("groupTableWrap");
-      if (nextWrap && prevScroll > 0) {
-        nextWrap.scrollLeft = prevScroll;
-      }
-    }
-
-    function openAdmin() {
-      const pin = prompt("Yönetici PIN kodu:");
-      if (pin !== ADMIN_PIN) {
-        alert("Yönetici PIN kodu hatalı.");
-        return;
-      }
-      document.getElementById("adminCard").classList.remove("hidden");
-    }
-
-    function closeAdmin() {
-      document.getElementById("adminCard").classList.add("hidden");
-    }
-
-    async function saveWeek() {
-      const val = document.getElementById("weekInput").value.trim();
-      if (!val) return;
-      state.week = val;
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    async function addMatch() {
-      const home = document.getElementById("homeInput").value.trim();
-      const away = document.getElementById("awayInput").value.trim();
-      if (!home || !away) return;
-      state.matches.push({ id: "m_" + Date.now(), home, away, result: "" });
-      document.getElementById("homeInput").value = "";
-      document.getElementById("awayInput").value = "";
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    async function setMatchResult(matchId, resVal) {
-      const match = state.matches.find(m => m.id === matchId);
-      if (!match) return;
-      match.result = resVal;
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    async function deleteMatch(matchId) {
-      state.matches = state.matches.filter(m => m.id !== matchId);
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    async function resetWeekPredictions() {
-      if (!confirm("Bu haftaki tüm tahminler silinsin mi?")) return;
-      state.predictions = {};
-      draftPicks = {};
-      await saveStateToCloud();
-      renderAll();
-    }
-
-    function renderAdminMatches() {
-      const el = document.getElementById("adminMatchesList");
-      el.innerHTML = state.matches.map(m => `
-        <div class="match-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span>${m.home} vs ${m.away}</span>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <select onchange="setMatchResult('${m.id}', this.value)">
-              <option value="" ${m.result === "" ? "selected" : ""}>Sonuç Yok</option>
-              <option value="1" ${m.result === "1" ? "selected" : ""}>1 (Ev)</option>
-              <option value="X" ${m.result === "X" ? "selected" : ""}>X (Berabere)</option>
-              <option value="2" ${m.result === "2" ? "selected" : ""}>2 (Dep)</option>
-            </select>
-            <button class="danger" onclick="deleteMatch('${m.id}')">Sil</button>
-          </div>
-        </div>
-      `).join("");
-    }
-
-    loadStateFromCloud();
-    setInterval(loadStateFromCloud, 8000);
-  </script>
-</body>
-</html>
