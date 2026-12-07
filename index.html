@@ -77,6 +77,7 @@
     input, select, textarea { background: #0f172a; color: #f8fafc; flex: 1; min-width: 120px; }
     button { background: #16a34a; color: #fff; border: none; font-weight: 600; cursor: pointer; }
     button:hover { background: #15803d; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: #334155; }
     button.secondary:hover { background: #475569; }
     button.danger { background: #dc2626; }
@@ -104,6 +105,55 @@
       width: 18px;
       height: 18px;
       cursor: pointer;
+    }
+    .prelock-box {
+      margin-top: 12px;
+      margin-bottom: 12px;
+      padding: 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+    }
+    .prelock-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .prelock-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .prelock-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      font-size: 12px;
+    }
+    .prelock-pick {
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .prelock-pick-1 { background: rgba(37, 99, 235, 0.28); color: #93c5fd; }
+    .prelock-pick-X { background: rgba(234, 179, 8, 0.24); color: #fde047; }
+    .prelock-pick-2 { background: rgba(147, 51, 234, 0.28); color: #d8b4fe; }
+    .prelock-pick-none { background: rgba(185, 28, 28, 0.35); color: #fecaca; }
+    .prelock-confirm {
+      margin-bottom: 0;
+      background: #1e293b;
+      border-color: #475569;
+      font-size: 13px;
     }
     .match-box { background: #0f172a; padding: 12px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #334155; }
     .picks { display: flex; gap: 8px; margin-top: 8px; }
@@ -380,7 +430,8 @@
     <div id="predictionCard" class="card hidden">
       <h2 id="weekTitle">Haftalık Tahminler</h2>
       <div id="matchesContainer"></div>
-      <button id="submitPicksBtn" onclick="submitPredictions()">Tahminlerimi Kilitle ve Gönder</button>
+      <div id="preLockSummaryBox" class="prelock-box hidden"></div>
+      <button id="submitPicksBtn" onclick="submitPredictions()" disabled>Tahminlerimi Kilitle ve Gönder</button>
     </div>
 
     <div class="card">
@@ -623,6 +674,7 @@
     let rootState = normalizeRootState(null);
     let currentPlayer = null;
     let draftPicks = {};
+    let lockConfirmed = false;
     let isAdminAuthenticated = false;
     let selectedCompletedLeagueId = "";
 
@@ -698,6 +750,7 @@
       if (!leagueId || leagueId === rootState.activeLeagueId) return;
       rootState.activeLeagueId = leagueId;
       draftPicks = {};
+      lockConfirmed = false;
       if (currentPlayer) {
         const league = getActiveLeague();
         const existing = league.predictions[currentPlayer];
@@ -753,6 +806,7 @@
       rootState.leagues.push(newLeague);
       rootState.activeLeagueId = newLeague.id;
       draftPicks = {};
+      lockConfirmed = false;
       if (inputEl) inputEl.value = "";
       await saveStateToCloud();
       renderAll();
@@ -819,6 +873,7 @@
 
         rootState = normalizeRootState(candidateState);
         draftPicks = {};
+        lockConfirmed = false;
         if (currentPlayer) {
           const activeLeague = getActiveLeague();
           const existing = activeLeague.predictions[currentPlayer];
@@ -1082,6 +1137,7 @@
       currentPlayer = player.name;
       const existing = league.predictions[currentPlayer];
       draftPicks = existing ? { ...existing } : {};
+      lockConfirmed = false;
       document.getElementById("pinInput").value = "";
       renderAll();
     }
@@ -1089,6 +1145,7 @@
     function logoutPlayer() {
       currentPlayer = null;
       draftPicks = {};
+      lockConfirmed = false;
       const curInput = document.getElementById("selfCurrentPinInput");
       const nextInput = document.getElementById("selfNewPinInput");
       if (curInput) curInput.value = "";
@@ -1101,6 +1158,90 @@
       if (!currentPlayer || league.predictions[currentPlayer]) return;
       draftPicks[matchId] = code;
       renderMatches();
+    }
+
+    function toggleLockConfirm(checked) {
+      lockConfirmed = Boolean(checked);
+      syncSubmitLockButton();
+    }
+
+    function formatPickLabel(match, code) {
+      if (code === "1") return `1 (${match.home})`;
+      if (code === "X") return "X (Berabere)";
+      if (code === "2") return `2 (${match.away})`;
+      return "Seçilmedi";
+    }
+
+    function syncSubmitLockButton() {
+      const league = getActiveLeague();
+      const btn = document.getElementById("submitPicksBtn");
+      if (!btn) return;
+      const allSelected = league.matches.length > 0 && league.matches.every(m => Boolean(draftPicks[m.id]));
+      if (!allSelected && lockConfirmed) {
+        lockConfirmed = false;
+        const chk = document.getElementById("confirmLockCheckbox");
+        if (chk) chk.checked = false;
+      }
+      btn.disabled = !(allSelected && lockConfirmed);
+    }
+
+    function renderPreLockSummary() {
+      const league = getActiveLeague();
+      const box = document.getElementById("preLockSummaryBox");
+      if (!box) return;
+
+      const isLocked = Boolean(currentPlayer && league.predictions[currentPlayer]);
+      if (isLocked || league.matches.length === 0) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        syncSubmitLockButton();
+        return;
+      }
+
+      const selectedCount = league.matches.filter(m => Boolean(draftPicks[m.id])).length;
+      const totalCount = league.matches.length;
+      const missingCount = totalCount - selectedCount;
+
+      if (missingCount > 0) {
+        lockConfirmed = false;
+        box.innerHTML = `
+          <div class="prelock-head">
+            <strong>Kilit Öncesi Son Kontrol Özeti</strong>
+            <span class="badge badge-wait">${selectedCount} / ${totalCount} maç seçildi (${missingCount} maç eksik)</span>
+          </div>
+          <div class="status" style="margin-bottom:0;">Onay kutucuğunu açmak ve tahminleri kilitlemek için tüm maçlara seçim yapmalısın.</div>
+        `;
+        box.classList.remove("hidden");
+        syncSubmitLockButton();
+        return;
+      }
+
+      const itemsHtml = league.matches.map(m => {
+        const code = draftPicks[m.id] || "";
+        const pickClass = code === "1" || code === "X" || code === "2"
+          ? `prelock-pick-${code}`
+          : "prelock-pick-none";
+        return `
+          <div class="prelock-item">
+            <span><strong>${escapeHtml(m.home)}</strong> vs <strong>${escapeHtml(m.away)}</strong></span>
+            <span class="prelock-pick ${pickClass}">${escapeHtml(formatPickLabel(m, code))}</span>
+          </div>
+        `;
+      }).join("");
+
+      box.innerHTML = `
+        <div class="prelock-head">
+          <strong>Kilit Öncesi Son Kontrol Özeti</strong>
+          <span class="badge badge-ok">${totalCount} / ${totalCount} maç hazır</span>
+        </div>
+        <div class="prelock-list">${itemsHtml}</div>
+        <label class="check-row prelock-confirm" for="confirmLockCheckbox">
+          <input id="confirmLockCheckbox" type="checkbox" ${lockConfirmed ? "checked" : ""} onchange="toggleLockConfirm(this.checked)" />
+          <span>Tahminlerimi kontrol ettim, kilitlendikten sonra değiştirilemeyeceğini biliyorum.</span>
+        </label>
+      `;
+      box.classList.remove("hidden");
+      syncSubmitLockButton();
     }
 
     async function submitPredictions() {
@@ -1116,7 +1257,12 @@
           return;
         }
       }
+      if (!lockConfirmed) {
+        alert("Göndermeden önce son kontrol onay kutucuğunu işaretlemelisin.");
+        return;
+      }
       league.predictions[currentPlayer] = { ...draftPicks };
+      lockConfirmed = false;
       await saveStateToCloud();
       renderAll();
     }
@@ -1253,6 +1399,7 @@
 
       if (league.matches.length === 0) {
         container.innerHTML = `<div class="status">Bu lig için henüz maç eklenmemiş. Yönetici panelinden maç ekleyebilirsin.</div>`;
+        renderPreLockSummary();
         return;
       }
 
@@ -1270,6 +1417,8 @@
           </div>
         `;
       }).join("");
+
+      renderPreLockSummary();
     }
 
     function getPickClass(val) {
@@ -2508,6 +2657,7 @@
 
       league.predictions = {};
       draftPicks = {};
+      lockConfirmed = false;
       await saveStateToCloud();
       renderAll();
     }
