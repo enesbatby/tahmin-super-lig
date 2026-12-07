@@ -77,6 +77,33 @@
       font-weight: 700;
       text-align: center;
     }
+    .status-win {
+      color: #86efac;
+      font-weight: 700;
+    }
+    .status-loss {
+      color: #fca5a5;
+      font-weight: 700;
+    }
+    .status-mid {
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    .league-breakdown-box {
+      margin-top: 12px;
+      padding: 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+    }
+    .league-breakdown-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
     .summary-box {
       margin-top: 12px;
       padding: 10px 12px;
@@ -207,10 +234,13 @@
 
     <div id="adminCard" class="card hidden">
       <h2>Yönetici Paneli (<span id="adminLeagueName"></span>)</h2>
+      <h3>Lig İsimlerini Düzenle</h3>
       <div class="row">
-        <input id="leagueTitleInput" placeholder="Lig başlığı (ör: Şampiyonlar Ligi Tahmin Ligi)" />
-        <button onclick="saveLeagueTitle()">Lig Başlığını Kaydet</button>
+        <select id="adminLeagueSelect" onchange="syncAdminLeagueTitleInput()"></select>
+        <input id="leagueTitleInput" placeholder="Yeni lig adı (ör: Şampiyonlar Ligi Tahmin Ligi)" />
+        <button onclick="saveLeagueTitle()">Lig Adını Güncelle</button>
       </div>
+      <h3>Hafta Adı</h3>
       <div class="row">
         <input id="weekInput" placeholder="Hafta adı (ör: 15. Hafta)" />
         <button onclick="saveWeek()">Haftayı Kaydet</button>
@@ -227,13 +257,18 @@
         <button class="secondary" onclick="closeAdmin()">Kapat</button>
       </div>
     </div>
+
+    <div class="card" id="overallStandingsCard">
+      <h2>Doğru / Yanlış Tablosu (Lig Bazlı & Genel Kazanma / Kaybetme)</h2>
+      <div id="overallStandingsContainer"></div>
+    </div>
   </div>
 
   <script>
     const SUPABASE_URL = "https://pvdjiscncryrmuqhxvxg.supabase.co";
     const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB2ZGppc2NuY3J5cm11cWh4dnhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzOTk4NzAsImV4cCI6MjExMTk3NTg3MH0.XwiWki8l9Ptm9PwwQuPWXgnONqtqAfhm_ZLcclYI6hs";
     const STATE_ROW_ID = "aktif_lig";
-    const ADMIN_PIN = "1122";
+    const ADMIN_PIN = "9764";
 
     const DEFAULT_PLAYERS = [
       { name: "Mecit TARKAN", pin: "1905" },
@@ -395,6 +430,14 @@
       alert(`"${cleanName}" açıldı. Yönetici panelinden maç ekleyebilirsin.`);
     }
 
+    function syncAdminLeagueTitleInput() {
+      const sel = document.getElementById("adminLeagueSelect");
+      const target = rootState.leagues.find(l => l.id === sel.value) || getActiveLeague();
+      if (target) {
+        document.getElementById("leagueTitleInput").value = target.title;
+      }
+    }
+
     function loginPlayer() {
       const league = getActiveLeague();
       const idx = Number(document.getElementById("playerSelect").value);
@@ -450,10 +493,21 @@
         .map(l => `<option value="${escapeHtml(l.id)}" ${l.id === league.id ? "selected" : ""}>${escapeHtml(l.title)} (${escapeHtml(l.week)})</option>`)
         .join("");
 
+      const adminLeagueSel = document.getElementById("adminLeagueSelect");
+      const prevAdminLeagueId = adminLeagueSel.value;
+      adminLeagueSel.innerHTML = rootState.leagues
+        .map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.title)}</option>`)
+        .join("");
+      const selectedAdminId = rootState.leagues.some(l => l.id === prevAdminLeagueId)
+        ? prevAdminLeagueId
+        : league.id;
+      adminLeagueSel.value = selectedAdminId;
+      const targetAdminLeague = rootState.leagues.find(l => l.id === selectedAdminId) || league;
+
       document.getElementById("mainTitle").textContent = league.title;
       document.title = league.title;
       document.getElementById("adminLeagueName").textContent = league.title;
-      document.getElementById("leagueTitleInput").value = league.title;
+      document.getElementById("leagueTitleInput").value = targetAdminLeague.title;
 
       const sel = document.getElementById("playerSelect");
       const prevVal = sel.value;
@@ -480,6 +534,7 @@
 
       renderGroupSection();
       renderAdminMatches();
+      renderOverallStandings();
     }
 
     function renderMatches() {
@@ -629,6 +684,255 @@
       };
     }
 
+    function applyWinLossLabels(list, decidedCount) {
+      if (!decidedCount || decidedCount <= 0) {
+        list.forEach(item => {
+          item.statusLabel = "Sonuç Bekleniyor";
+          item.statusClass = "status-mid";
+        });
+        return list;
+      }
+
+      const maxCorrect = Math.max(...list.map(x => x.correct));
+      const maxWrong = Math.max(...list.map(x => x.wrong));
+
+      list.forEach(item => {
+        const isBestCorrect = maxCorrect > 0 && item.correct === maxCorrect;
+        const isMostWrong = maxWrong > 0 && item.wrong === maxWrong;
+        if (isBestCorrect && isMostWrong) {
+          item.statusLabel = "En Çok Doğru / En Çok Yanlış";
+          item.statusClass = "status-loss";
+        } else if (isBestCorrect) {
+          item.statusLabel = "Kazanma Avantajı (En Çok Doğru)";
+          item.statusClass = "status-win";
+        } else if (isMostWrong) {
+          item.statusLabel = "Kaybetme Riski (En Çok Yanlış)";
+          item.statusClass = "status-loss";
+        } else {
+          item.statusLabel = "Orta Sıra";
+          item.statusClass = "status-mid";
+        }
+      });
+
+      return list;
+    }
+
+    function calculateLeagueRecord(league) {
+      const preds = league.predictions || {};
+      const playersList = league.players && league.players.length > 0 ? league.players : DEFAULT_PLAYERS;
+      const map = {};
+
+      playersList.forEach(p => {
+        map[p.name] = {
+          name: p.name,
+          correct: 0,
+          wrong: 0,
+          decided: 0,
+          correctPercent: 0,
+          wrongPercent: 0,
+          statusLabel: "Sonuç Bekleniyor",
+          statusClass: "status-mid"
+        };
+      });
+
+      let decidedMatches = 0;
+      (league.matches || []).forEach(m => {
+        if (!m.result) return;
+        decidedMatches++;
+        playersList.forEach(p => {
+          const pick = preds[p.name] ? preds[p.name][m.id] : "";
+          if (pick) {
+            map[p.name].decided++;
+            if (pick === m.result) {
+              map[p.name].correct++;
+            } else {
+              map[p.name].wrong++;
+            }
+          }
+        });
+      });
+
+      const list = Object.values(map).map(item => {
+        item.correctPercent = item.decided > 0 ? Math.round((item.correct / item.decided) * 100) : 0;
+        item.wrongPercent = item.decided > 0 ? Math.round((item.wrong / item.decided) * 100) : 0;
+        return item;
+      });
+
+      list.sort((a, b) => {
+        if (b.correct !== a.correct) return b.correct - a.correct;
+        if (a.wrong !== b.wrong) return a.wrong - b.wrong;
+        return a.name.localeCompare(b.name, "tr");
+      });
+
+      applyWinLossLabels(list, decidedMatches);
+      return { list, decidedMatches };
+    }
+
+    function calculateOverallStandings() {
+      const statsMap = {};
+      DEFAULT_PLAYERS.forEach(p => {
+        statsMap[p.name] = {
+          name: p.name,
+          correct: 0,
+          wrong: 0,
+          decided: 0,
+          correctPercent: 0,
+          wrongPercent: 0,
+          statusLabel: "Sonuç Bekleniyor",
+          statusClass: "status-mid"
+        };
+      });
+
+      let totalDecidedMatches = 0;
+
+      const perLeague = rootState.leagues.map(lg => {
+        const rec = calculateLeagueRecord(lg);
+        totalDecidedMatches += rec.decidedMatches;
+
+        rec.list.forEach(item => {
+          if (!statsMap[item.name]) {
+            statsMap[item.name] = {
+              name: item.name,
+              correct: 0,
+              wrong: 0,
+              decided: 0,
+              correctPercent: 0,
+              wrongPercent: 0,
+              statusLabel: "Sonuç Bekleniyor",
+              statusClass: "status-mid"
+            };
+          }
+          statsMap[item.name].correct += item.correct;
+          statsMap[item.name].wrong += item.wrong;
+          statsMap[item.name].decided += item.decided;
+        });
+
+        return {
+          id: lg.id,
+          title: lg.title,
+          week: lg.week,
+          decidedMatches: rec.decidedMatches,
+          list: rec.list
+        };
+      });
+
+      const overallList = Object.values(statsMap).map(item => {
+        item.correctPercent = item.decided > 0 ? Math.round((item.correct / item.decided) * 100) : 0;
+        item.wrongPercent = item.decided > 0 ? Math.round((item.wrong / item.decided) * 100) : 0;
+        return item;
+      });
+
+      overallList.sort((a, b) => {
+        if (b.correct !== a.correct) return b.correct - a.correct;
+        if (a.wrong !== b.wrong) return a.wrong - b.wrong;
+        return a.name.localeCompare(b.name, "tr");
+      });
+
+      applyWinLossLabels(overallList, totalDecidedMatches);
+
+      return {
+        perLeague,
+        overallList,
+        totalDecidedMatches,
+        leagueCount: rootState.leagues.length
+      };
+    }
+
+    function renderOverallStandings() {
+      const box = document.getElementById("overallStandingsContainer");
+      if (!box) return;
+
+      const { perLeague, overallList, totalDecidedMatches, leagueCount } = calculateOverallStandings();
+
+      let html = "";
+
+      perLeague.forEach(lg => {
+        html += `
+          <div class="league-breakdown-box">
+            <div class="league-breakdown-title">
+              <strong>${escapeHtml(lg.title)} (${escapeHtml(lg.week)})</strong>
+              <span class="badge">${lg.decidedMatches} sonuçlu maç</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sıra</th>
+                    <th>Oyuncu</th>
+                    <th>Doğru</th>
+                    <th>Yanlış</th>
+                    <th>Doğru %</th>
+                    <th>Yanlış %</th>
+                    <th>Durum</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${lg.list.map((item, idx) => {
+                    const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
+                    const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+                    return `
+                      <tr>
+                        <td><strong>${idx + 1}</strong></td>
+                        <td><strong>${escapeHtml(item.name)}</strong></td>
+                        <td><strong>${item.correct}</strong></td>
+                        <td><strong>${item.wrong}</strong></td>
+                        <td>${escapeHtml(cText)}</td>
+                        <td>${escapeHtml(wText)}</td>
+                        <td class="${item.statusClass}">${escapeHtml(item.statusLabel)}</td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      });
+
+      html += `
+        <div class="league-breakdown-box" style="border-color:#475569;">
+          <div class="league-breakdown-title">
+            <strong>Genel Toplam Doğru / Yanlış Tablosu (${leagueCount} Lig)</strong>
+            <span class="badge">${totalDecidedMatches} toplam sonuçlu maç</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sıra</th>
+                  <th>Oyuncu</th>
+                  <th>Toplam Doğru</th>
+                  <th>Toplam Yanlış</th>
+                  <th>Genel Doğru %</th>
+                  <th>Genel Yanlış %</th>
+                  <th>Kazanma / Kaybetme Durumu</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${overallList.map((item, idx) => {
+                  const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
+                  const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+                  return `
+                    <tr>
+                      <td><strong>${idx + 1}</strong></td>
+                      <td><strong>${escapeHtml(item.name)}</strong></td>
+                      <td><strong>${item.correct}</strong></td>
+                      <td><strong>${item.wrong}</strong></td>
+                      <td>${escapeHtml(cText)}</td>
+                      <td>${escapeHtml(wText)}</td>
+                      <td class="${item.statusClass}">${escapeHtml(item.statusLabel)}</td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      box.innerHTML = html;
+    }
+
     function getShortPlayerName(fullName) {
       const parts = String(fullName || "").trim().split(/\s+/);
       return parts[0] || fullName;
@@ -769,6 +1073,7 @@
       const losers = league.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
       const divStats = calculateDivergenceStats(league);
       const highestRisk = getHighestRiskSummary(league, divStats);
+      const overall = calculateOverallStandings();
 
       const matchHeaders = league.matches.map(m => `${m.home} - ${m.away}`);
       const totalCols = matchHeaders.length + 3;
@@ -836,6 +1141,68 @@
         `;
       });
 
+      let perLeagueExcelTables = "";
+      overall.perLeague.forEach(lg => {
+        perLeagueExcelTables += `
+          <br />
+          <table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt;">
+            <tr><th colspan="7" style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;text-align:left;">${escapeHtml(lg.title)} (${escapeHtml(lg.week)}) — Doğru / Yanlış Tablosu</th></tr>
+            <tr>
+              <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Sıra</th>
+              <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Oyuncu</th>
+              <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Doğru</th>
+              <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Yanlış</th>
+              <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Doğru %</th>
+              <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Yanlış %</th>
+              <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Durum</th>
+            </tr>
+            ${lg.list.map((item, idx) => {
+              const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
+              const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+              return `
+                <tr>
+                  <td style="text-align:center;border:1px solid #cbd5e1;">${idx + 1}</td>
+                  <td style="border:1px solid #cbd5e1;">${escapeHtml(item.name)}</td>
+                  <td style="text-align:center;border:1px solid #cbd5e1;">${item.correct}</td>
+                  <td style="text-align:center;border:1px solid #cbd5e1;">${item.wrong}</td>
+                  <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(cText)}</td>
+                  <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(wText)}</td>
+                  <td style="border:1px solid #cbd5e1;">${escapeHtml(item.statusLabel)}</td>
+                </tr>
+              `;
+            }).join("")}
+          </table>
+        `;
+      });
+
+      const overallTableHtml = `
+        <tr><th colspan="7" style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;text-align:left;">Genel Toplam Doğru / Yanlış Tablosu (Tüm Ligler)</th></tr>
+        <tr>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Sıra</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Oyuncu</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Toplam Doğru</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Toplam Yanlış</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Genel Doğru %</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Genel Yanlış %</th>
+          <th style="background:#334155;color:#ffffff;border:1px solid #94a3b8;">Kazanma / Kaybetme Durumu</th>
+        </tr>
+        ${overall.overallList.map((item, idx) => {
+          const cText = item.decided > 0 ? `%${item.correctPercent} (${item.correct}/${item.decided})` : "-";
+          const wText = item.decided > 0 ? `%${item.wrongPercent} (${item.wrong}/${item.decided})` : "-";
+          return `
+            <tr>
+              <td style="text-align:center;border:1px solid #cbd5e1;">${idx + 1}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(item.name)}</td>
+              <td style="text-align:center;border:1px solid #cbd5e1;">${item.correct}</td>
+              <td style="text-align:center;border:1px solid #cbd5e1;">${item.wrong}</td>
+              <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(cText)}</td>
+              <td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(wText)}</td>
+              <td style="border:1px solid #cbd5e1;">${escapeHtml(item.statusLabel)}</td>
+            </tr>
+          `;
+        }).join("")}
+      `;
+
       const excelHtml = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
         <head>
@@ -866,6 +1233,11 @@
           <br />
           <table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt;">
             ${pieTableHtml}
+          </table>
+          ${perLeagueExcelTables}
+          <br />
+          <table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt;">
+            ${overallTableHtml}
           </table>
         </body>
         </html>
@@ -973,7 +1345,8 @@
     }
 
     async function saveLeagueTitle() {
-      const league = getActiveLeague();
+      const targetId = document.getElementById("adminLeagueSelect").value;
+      const league = rootState.leagues.find(l => l.id === targetId) || getActiveLeague();
       const val = document.getElementById("leagueTitleInput").value.trim();
       if (!val) return;
       league.title = val;
