@@ -91,14 +91,26 @@
       margin-top: 10px;
     }
     .pie-svg-wrap {
-      width: 210px;
-      height: 210px;
-      flex: 0 0 210px;
+      width: 250px;
+      height: 250px;
+      flex: 0 0 250px;
     }
     .pie-svg-wrap svg {
       width: 100%;
       height: 100%;
       display: block;
+    }
+    .pie-slice-label {
+      fill: #f8fafc;
+      font-size: 10px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+      paint-order: stroke;
+      stroke: rgba(15, 23, 42, 0.75);
+      stroke-width: 2.5px;
+      stroke-linejoin: round;
     }
     .pie-legend {
       flex: 1;
@@ -223,7 +235,7 @@
       predictions: {}
     };
 
-    const PIE_COLORS = ["#2563eb", "#eab308", "#9333ea", "#ec4899", "#14b8a6", "#f97316"];
+    const PIE_COLORS = ["#48627a", "#8a7043", "#4b6b5c", "#8c4a4a", "#654c78", "#6c6258"];
 
     let state = structuredClone(DEFAULT_STATE);
     let currentPlayer = null;
@@ -490,6 +502,11 @@
       };
     }
 
+    function getShortPlayerName(fullName) {
+      const parts = String(fullName || "").trim().split(/\s+/);
+      return parts[0] || fullName;
+    }
+
     function polarToCartesian(cx, cy, r, angleDeg) {
       const rad = ((angleDeg - 90) * Math.PI) / 180.0;
       return {
@@ -511,9 +528,14 @@
     }
 
     function buildRiskPieChartHtml(divStats) {
+      const cx = 125;
+      const cy = 125;
+      const r = 112;
+
       const slicesData = state.players
         .map((p, idx) => ({
           name: p.name,
+          shortName: getShortPlayerName(p.name),
           diffTotal: divStats.playerDivergence[p.name].pairwiseDiffTotal,
           piePercent: divStats.playerDivergence[p.name].piePercent,
           color: PIE_COLORS[idx % PIE_COLORS.length]
@@ -525,17 +547,35 @@
       }
 
       let currentAngle = 0;
-      const svgPaths = slicesData.map(item => {
+      const svgParts = slicesData.map(item => {
         const sweep = (item.diffTotal / divStats.totalPairwiseDiffs) * 360;
         const startAngle = currentAngle;
         const endAngle = currentAngle + sweep;
+        const midAngle = startAngle + sweep / 2;
         currentAngle = endAngle;
 
+        let shapeSvg = "";
         if (sweep >= 359.99) {
-          return `<circle cx="105" cy="105" r="95" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${item.name}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></circle>`;
+          shapeSvg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${item.name}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></circle>`;
+        } else {
+          const d = describePieSlice(cx, cy, r, startAngle, endAngle);
+          shapeSvg = `<path d="${d}" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${item.name}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></path>`;
         }
-        const d = describePieSlice(105, 105, 95, startAngle, endAngle);
-        return `<path d="${d}" fill="${item.color}" stroke="#0f172a" stroke-width="2"><title>${item.name}: %${item.piePercent} (${item.diffTotal} ikili ayrışma)</title></path>`;
+
+        let labelSvg = "";
+        if (sweep >= 24) {
+          const pos = polarToCartesian(cx, cy, r * 0.63, midAngle);
+          if (sweep >= 38) {
+            labelSvg = `
+              <text x="${pos.x.toFixed(1)}" y="${(pos.y - 5.5).toFixed(1)}" class="pie-slice-label">${item.shortName}</text>
+              <text x="${pos.x.toFixed(1)}" y="${(pos.y + 6.5).toFixed(1)}" class="pie-slice-label">%${item.piePercent}</text>
+            `;
+          } else {
+            labelSvg = `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" class="pie-slice-label">${item.shortName}</text>`;
+          }
+        }
+
+        return shapeSvg + labelSvg;
       }).join("");
 
       const legendHtml = slicesData
@@ -555,8 +595,8 @@
           <strong>Kaybetme İhtimali Pasta Grafiği (İkili Ayrışma Payı)</strong>
           <div class="pie-layout">
             <div class="pie-svg-wrap">
-              <svg viewBox="0 0 210 210" role="img" aria-label="Kaybetme ihtimali pasta grafiği">
-                ${svgPaths}
+              <svg viewBox="0 0 250 250" role="img" aria-label="Kaybetme ihtimali pasta grafiği">
+                ${svgParts}
               </svg>
             </div>
             <div class="pie-legend">${legendHtml}</div>
