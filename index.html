@@ -71,19 +71,6 @@
     button.export-btn:hover { background: #1d4ed8; }
     button.new-league-btn { background: #0284c7; padding: 8px 12px; font-size: 13px; }
     button.new-league-btn:hover { background: #0369a1; }
-    .auto-fetch-box {
-      padding: 12px;
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      margin-bottom: 14px;
-    }
-    .auto-fetch-note {
-      font-size: 12px;
-      color: #94a3b8;
-      margin-bottom: 10px;
-      line-height: 1.45;
-    }
     .check-row {
       display: flex;
       align-items: center;
@@ -318,34 +305,7 @@
         <input id="leagueCompletedCheckbox" type="checkbox" onchange="toggleLeagueCompleted(this.checked)" />
         <span>Bu ligi <strong>Tamamlandı</strong> olarak işaretle (kesin kaybedeni "Bu Ligin Kaybedeni" olarak göster)</span>
       </label>
-
-      <h3>Önümüzdeki Hafta Maçlarını Otomatik Çek ve Yeni Lig Oluştur</h3>
-      <div class="auto-fetch-box">
-        <div class="auto-fetch-note">
-          Bu işlem <strong>mevcut liglerine dokunmaz</strong>; yalnızca önümüzdeki haftanın (henüz oynanmamış gelecek maçların) fikstürünü çekip yeni bir lig açar.
-        </div>
-        <div class="row">
-          <select id="autoCompetitionSelect">
-            <option value="super_lig">Trendyol Süper Lig</option>
-            <option value="champions_league">UEFA Şampiyonlar Ligi</option>
-          </select>
-          <select id="autoProviderSelect">
-            <option value="apifootball">API-Football (Süper Lig + Şampiyonlar Ligi)</option>
-            <option value="footballdata">football-data.org (Şampiyonlar Ligi)</option>
-          </select>
-        </div>
-        <div class="row">
-          <input id="autoApiKeyInput" type="password" placeholder="Ücretsiz API Anahtarın (tarayıcıda saklanır)" />
-          <input id="autoRoundInput" placeholder="Hafta No (boş bırakırsan ilk gelecek hafta çekilir)" />
-        </div>
-        <div class="row" style="margin-bottom:4px;">
-          <input id="autoCustomTitleInput" placeholder="Özel lig adı (boş bırakırsan otomatik adlandırılır)" />
-          <button id="autoFetchBtn" class="new-league-btn" onclick="autoFetchNextWeekLeague()">🌐 Önümüzdeki Haftayı Çek ve Yeni Lig Aç</button>
-        </div>
-        <div id="autoFetchStatus" class="status" style="margin-top:6px; margin-bottom:0;"></div>
-      </div>
-
-      <h3>Manuel Yeni Lig Oluştur</h3>
+      <h3>Yeni Lig Oluştur</h3>
       <div class="row">
         <input id="newLeagueNameInput" placeholder="Yeni lig adı (ör: Şampiyonlar Ligi Tahmin Ligi)" />
         <button class="new-league-btn" onclick="createNewLeague()">+ Yeni Lig Aç</button>
@@ -385,8 +345,6 @@
     const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB2ZGppc2NuY3J5cm11cWh4dnhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzOTk4NzAsImV4cCI6MjExMTk3NTg3MH0.XwiWki8l9Ptm9PwwQuPWXgnONqtqAfhm_ZLcclYI6hs";
     const STATE_ROW_ID = "aktif_lig";
     const ADMIN_PIN = "1122";
-    const STORAGE_API_KEY = "tahmin_ligi_football_api_key";
-    const STORAGE_PROVIDER_KEY = "tahmin_ligi_football_provider";
 
     const DEFAULT_PLAYERS = [
       { name: "Mecit TARKAN", pin: "1905" },
@@ -471,24 +429,6 @@
 
     function setStatus(msg) {
       document.getElementById("syncStatus").textContent = msg;
-    }
-
-    function setAutoFetchStatus(msg) {
-      const el = document.getElementById("autoFetchStatus");
-      if (el) el.textContent = msg;
-    }
-
-    function initAutoFetchPrefs() {
-      try {
-        const savedKey = localStorage.getItem(STORAGE_API_KEY) || "";
-        const savedProvider = localStorage.getItem(STORAGE_PROVIDER_KEY) || "apifootball";
-        const keyInput = document.getElementById("autoApiKeyInput");
-        const provSelect = document.getElementById("autoProviderSelect");
-        if (keyInput && savedKey) keyInput.value = savedKey;
-        if (provSelect && savedProvider) provSelect.value = savedProvider;
-      } catch (e) {
-        console.warn("localStorage okunamadı:", e);
-      }
     }
 
     async function loadStateFromCloud() {
@@ -599,220 +539,6 @@
       await saveStateToCloud();
       renderAll();
       alert(`"${cleanName}" açıldı. Bu lig için maç ekleyebilirsin.`);
-    }
-
-    function getCurrentFootballSeasonYear() {
-      const now = new Date();
-      const month = now.getMonth() + 1;
-      const year = now.getFullYear();
-      return month >= 7 ? year : year - 1;
-    }
-
-    function extractRoundNumber(roundText) {
-      const match = String(roundText || "").match(/(\d+)/);
-      return match ? match[1] : "";
-    }
-
-    async function fetchFromApiFootball(competition, apiKey, manualRound) {
-      const leagueId = competition === "super_lig" ? 203 : 2;
-      const season = getCurrentFootballSeasonYear();
-      const url = `https://v3.football.api-sports.io/fixtures?league=${leagueId}&season=${season}&next=40`;
-
-      const res = await fetch(url, {
-        headers: {
-          "x-apisports-key": apiKey
-        }
-      });
-
-      if (!res.ok) {
-        throw new Error(`API-Football yanıt hatası (HTTP ${res.status})`);
-      }
-
-      const data = await res.json();
-      if (data.errors && Object.keys(data.errors).length > 0) {
-        const firstErr = Object.values(data.errors)[0];
-        throw new Error(String(firstErr));
-      }
-
-      const fixtures = Array.isArray(data.response) ? data.response : [];
-      const nowMs = Date.now();
-      const upcoming = fixtures
-        .filter(item => {
-          const ts = item.fixture && item.fixture.timestamp ? item.fixture.timestamp * 1000 : 0;
-          const statusShort = item.fixture && item.fixture.status ? item.fixture.status.short : "";
-          return ts > nowMs && (statusShort === "NS" || statusShort === "TBD" || statusShort === "");
-        })
-        .sort((a, b) => (a.fixture.timestamp || 0) - (b.fixture.timestamp || 0));
-
-      if (upcoming.length === 0) {
-        throw new Error("Önümüzdeki hafta için henüz planlanmış maç bulunamadı.");
-      }
-
-      let selectedFixtures = upcoming;
-      let detectedRoundLabel = "";
-
-      if (manualRound) {
-        const filteredByManual = upcoming.filter(item => {
-          const r = String((item.league && item.league.round) || "");
-          return r.toLowerCase().includes(manualRound.toLowerCase());
-        });
-        if (filteredByManual.length === 0) {
-          throw new Error(`"${manualRound}" haftası için gelecek maç bulunamadı.`);
-        }
-        selectedFixtures = filteredByManual;
-        detectedRoundLabel = `${manualRound}. Hafta`;
-      } else {
-        const firstRound = (upcoming[0].league && upcoming[0].league.round) || "";
-        if (firstRound) {
-          selectedFixtures = upcoming.filter(item => ((item.league && item.league.round) || "") === firstRound);
-          const roundNum = extractRoundNumber(firstRound);
-          detectedRoundLabel = roundNum ? `${roundNum}. Hafta` : firstRound;
-        } else {
-          const firstTs = upcoming[0].fixture.timestamp * 1000;
-          const sixDaysMs = 6 * 24 * 60 * 60 * 1000;
-          selectedFixtures = upcoming.filter(item => (item.fixture.timestamp * 1000) - firstTs <= sixDaysMs);
-          detectedRoundLabel = "Önümüzdeki Hafta";
-        }
-      }
-
-      const matches = selectedFixtures.map((item, idx) => ({
-        id: `m_${Date.now()}_${idx}`,
-        home: (item.teams && item.teams.home && item.teams.home.name) || "Ev Sahibi",
-        away: (item.teams && item.teams.away && item.teams.away.name) || "Deplasman",
-        result: ""
-      }));
-
-      return { matches, weekLabel: detectedRoundLabel };
-    }
-
-    async function fetchFromFootballDataOrg(competition, apiKey, manualRound) {
-      if (competition !== "champions_league") {
-        throw new Error("football-data.org ücretsiz planı Trendyol Süper Lig içermez. Lütfen API-Football seçin.");
-      }
-
-      const url = `https://api.football-data.org/v4/competitions/CL/matches?status=SCHEDULED,TIMED`;
-      const res = await fetch(url, {
-        headers: {
-          "X-Auth-Token": apiKey
-        }
-      });
-
-      if (!res.ok) {
-        throw new Error(`football-data.org yanıt hatası (HTTP ${res.status})`);
-      }
-
-      const data = await res.json();
-      const rawMatches = Array.isArray(data.matches) ? data.matches : [];
-      const nowMs = Date.now();
-      const upcoming = rawMatches
-        .filter(m => new Date(m.utcDate).getTime() > nowMs)
-        .sort((a, b) => new Date(a.utcDate).getTime() - new Date(b.utcDate).getTime());
-
-      if (upcoming.length === 0) {
-        throw new Error("Şampiyonlar Ligi için önümüzdeki hafta maçı bulunamadı.");
-      }
-
-      let selectedMatches = upcoming;
-      let weekLabel = "";
-
-      if (manualRound) {
-        const filtered = upcoming.filter(m => String(m.matchday || "") === String(manualRound));
-        if (filtered.length === 0) {
-          throw new Error(`${manualRound}. hafta için gelecek Şampiyonlar Ligi maçı bulunamadı.`);
-        }
-        selectedMatches = filtered;
-        weekLabel = `${manualRound}. Hafta`;
-      } else {
-        const nextMatchday = upcoming[0].matchday;
-        if (nextMatchday) {
-          selectedMatches = upcoming.filter(m => m.matchday === nextMatchday);
-          weekLabel = `${nextMatchday}. Hafta`;
-        } else {
-          const firstMs = new Date(upcoming[0].utcDate).getTime();
-          const sixDaysMs = 6 * 24 * 60 * 60 * 1000;
-          selectedMatches = upcoming.filter(m => new Date(m.utcDate).getTime() - firstMs <= sixDaysMs);
-          weekLabel = "Önümüzdeki Hafta";
-        }
-      }
-
-      const matches = selectedMatches.map((m, idx) => ({
-        id: `m_${Date.now()}_${idx}`,
-        home: (m.homeTeam && (m.homeTeam.shortName || m.homeTeam.name)) || "Ev Sahibi",
-        away: (m.awayTeam && (m.awayTeam.shortName || m.awayTeam.name)) || "Deplasman",
-        result: ""
-      }));
-
-      return { matches, weekLabel };
-    }
-
-    async function autoFetchNextWeekLeague() {
-      if (!isAdminAuthenticated || document.getElementById("adminCard").classList.contains("hidden")) {
-        alert("Bu işlem yalnızca yönetici panelinden yapılabilir.");
-        return;
-      }
-
-      const competition = document.getElementById("autoCompetitionSelect").value;
-      const provider = document.getElementById("autoProviderSelect").value;
-      const apiKey = document.getElementById("autoApiKeyInput").value.trim();
-      const manualRound = document.getElementById("autoRoundInput").value.trim();
-      const customTitle = document.getElementById("autoCustomTitleInput").value.trim();
-
-      if (!apiKey) {
-        alert("Lütfen önce ücretsiz API anahtarını gir.");
-        return;
-      }
-
-      try {
-        localStorage.setItem(STORAGE_API_KEY, apiKey);
-        localStorage.setItem(STORAGE_PROVIDER_KEY, provider);
-      } catch (e) {
-        console.warn("API anahtarı tarayıcıya kaydedilemedi:", e);
-      }
-
-      const btn = document.getElementById("autoFetchBtn");
-      btn.disabled = true;
-      setAutoFetchStatus("Önümüzdeki haftanın maçları çekiliyor, mevcut ligler korunuyor...");
-
-      try {
-        const fetched = provider === "footballdata"
-          ? await fetchFromFootballDataOrg(competition, apiKey, manualRound)
-          : await fetchFromApiFootball(competition, apiKey, manualRound);
-
-        const defaultBaseTitle = competition === "super_lig"
-          ? `Süper Lig (${fetched.weekLabel})`
-          : `Şampiyonlar Ligi (${fetched.weekLabel})`;
-        const finalTitle = customTitle || defaultBaseTitle;
-
-        const newLeague = createLeagueObject(
-          "lig_" + Date.now(),
-          finalTitle,
-          fetched.weekLabel,
-          fetched.matches,
-          {},
-          false
-        );
-
-        rootState.leagues.push(newLeague);
-        rootState.activeLeagueId = newLeague.id;
-        draftPicks = {};
-
-        document.getElementById("autoRoundInput").value = "";
-        document.getElementById("autoCustomTitleInput").value = "";
-
-        await saveStateToCloud();
-        renderAll();
-        setAutoFetchStatus(`"${finalTitle}" oluşturuldu (${fetched.matches.length} maç eklendi, önceki ligler korundu) ✓`);
-      } catch (err) {
-        console.error(err);
-        const isNetworkOrCors = err instanceof TypeError;
-        const msg = isNetworkOrCors
-          ? "Tarayıcı CORS engeli veya ağ hatası oluştu. Sağlayıcıyı değiştirip tekrar deneyebilir veya maçları aşağıdan manuel ekleyebilirsin."
-          : err.message;
-        setAutoFetchStatus("Hata: " + msg);
-        alert("Maç çekme işlemi tamamlanamadı:\n" + msg);
-      } finally {
-        btn.disabled = false;
-      }
     }
 
     function syncAdminLeagueTitleInput() {
@@ -1842,7 +1568,6 @@
         return;
       }
       isAdminAuthenticated = true;
-      initAutoFetchPrefs();
       document.getElementById("adminCard").classList.remove("hidden");
     }
 
