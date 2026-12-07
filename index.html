@@ -106,8 +106,21 @@
       left: 0;
       z-index: 2;
       background: #1e293b;
+      min-width: 42px;
     }
     thead th:first-child {
+      z-index: 3;
+      background: #0f172a;
+    }
+    .sticky-name-table th:nth-child(2),
+    .sticky-name-table td:nth-child(2) {
+      position: sticky;
+      left: 42px;
+      z-index: 2;
+      background: #1e293b;
+      box-shadow: 2px 0 6px rgba(2, 6, 23, 0.55);
+    }
+    .sticky-name-table thead th:nth-child(2) {
       z-index: 3;
       background: #0f172a;
     }
@@ -1243,7 +1256,7 @@
             </span>
           </div>
           <div class="table-wrap">
-            <table>
+            <table class="sticky-name-table">
               <thead>
                 <tr>
                   <th>Sıra</th>
@@ -1282,6 +1295,9 @@
       const box = document.getElementById("overallStandingsContainer");
       if (!box) return;
 
+      const prevOverallWrap = document.getElementById("overallTableWrap");
+      const prevOverallScroll = prevOverallWrap ? prevOverallWrap.scrollLeft : 0;
+
       const { perLeague, overallList, totalDecidedMatches, totalDrawMatches, leagueCount } = calculateOverallStandings();
       const activeLeagues = perLeague.filter(lg => !lg.completed);
       const completedLeagues = perLeague.filter(lg => lg.completed);
@@ -1302,8 +1318,8 @@
             <strong>Genel Toplam Doğru / Yanlış Tablosu (${leagueCount} Lig)</strong>
             <span class="badge">${totalDecidedMatches} toplam sonuçlu maç · ${totalDrawMatches} beraberlik (X)</span>
           </div>
-          <div class="table-wrap">
-            <table>
+          <div id="overallTableWrap" class="table-wrap">
+            <table class="sticky-name-table">
               <thead>
                 <tr>
                   <th>Sıra</th>
@@ -1378,6 +1394,11 @@
       }
 
       box.innerHTML = html;
+
+      const nextOverallWrap = document.getElementById("overallTableWrap");
+      if (nextOverallWrap && prevOverallScroll > 0) {
+        nextOverallWrap.scrollLeft = prevOverallScroll;
+      }
     }
 
     function getShortPlayerName(fullName) {
