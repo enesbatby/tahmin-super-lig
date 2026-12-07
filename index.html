@@ -69,6 +69,13 @@
       flex-direction: column;
       gap: 6px;
     }
+    .solo-list {
+      margin: 4px 0 0 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -322,12 +329,14 @@
     function calculateDivergenceStats() {
       const lockedPlayers = state.players.filter(p => Boolean(state.predictions[p.name]));
       const playerDivergence = {};
+      const soloMatchesByPlayer = {};
       state.players.forEach(p => {
         playerDivergence[p.name] = { count: 0, evaluated: 0, percent: 0 };
+        soloMatchesByPlayer[p.name] = [];
       });
 
       if (lockedPlayers.length < 2 || state.matches.length === 0) {
-        return { evaluated: 0, divergentCount: 0, percent: 0, playerDivergence };
+        return { evaluated: 0, divergentCount: 0, percent: 0, playerDivergence, soloMatchesByPlayer };
       }
 
       let evaluated = 0;
@@ -350,12 +359,17 @@
           if (distinctValues.length > 1) divergentCount++;
 
           const maxFreq = Math.max(...Object.values(freq));
+          const matchLabel = `${m.home.slice(0,6)}-${m.away.slice(0,6)}`;
+
           lockedPlayers.forEach(p => {
             const val = state.predictions[p.name][m.id];
             if (val) {
               playerDivergence[p.name].evaluated++;
               if (distinctValues.length > 1 && freq[val] < maxFreq) {
                 playerDivergence[p.name].count++;
+              }
+              if (distinctValues.length > 1 && freq[val] === 1) {
+                soloMatchesByPlayer[p.name].push(`${matchLabel} (${val})`);
               }
             }
           });
@@ -368,7 +382,7 @@
       });
 
       const percent = evaluated > 0 ? Math.round((divergentCount / evaluated) * 100) : 0;
-      return { evaluated, divergentCount, percent, playerDivergence };
+      return { evaluated, divergentCount, percent, playerDivergence, soloMatchesByPlayer };
     }
 
     function renderGroupSection() {
@@ -412,6 +426,17 @@
       html += `<div class="summary-box">`;
       if (divStats.evaluated > 0) {
         html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> %${divStats.percent} (${divStats.evaluated} maçın ${divStats.divergentCount} tanesinde farklı tahmin yapıldı)</div>`;
+        const soloLines = state.players
+          .map(p => ({ name: p.name, items: divStats.soloMatchesByPlayer[p.name] || [] }))
+          .filter(entry => entry.items.length > 0);
+
+        if (soloLines.length > 0) {
+          html += `<div><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong><ul class="solo-list">${
+            soloLines.map(entry => `<li><strong>${entry.name}:</strong> ${entry.items.join(", ")}</li>`).join("")
+          }</ul></div>`;
+        } else {
+          html += `<div><strong>Herkesten Farklı Tahmin Edilen Maçlar:</strong> Şu an tek başına farklı oynanan maç yok.</div>`;
+        }
       } else {
         html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> En az 2 oyuncu tahminini kilitlediğinde hesaplanır.</div>`;
       }
