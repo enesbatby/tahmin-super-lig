@@ -395,17 +395,17 @@
       const losers = state.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
       const divStats = calculateDivergenceStats();
 
-      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th><th>Aykırı %</th></tr></thead><tbody>`;
+      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th><th>Kaybetme İhtimali</th></tr></thead><tbody>`;
       state.players.forEach(p => {
         const picks = state.predictions[p.name];
         const pDiv = divStats.playerDivergence[p.name];
-        const aykiriText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
+        const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
         html += `<tr><td><strong>${p.name}</strong></td>`;
         state.matches.forEach(m => {
           const cellVal = picks ? (picks[m.id] || "-") : "Gizli";
           html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${cellVal}</td>`;
         });
-        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${aykiriText}</td></tr>`;
+        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${ihtimalText}</td></tr>`;
       });
       html += `</tbody></table></div>`;
 
