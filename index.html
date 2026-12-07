@@ -164,6 +164,13 @@
       font-weight: 700;
       text-align: center;
     }
+    td.wrong-max {
+      background: rgba(185, 28, 28, 0.36);
+      color: #fecaca;
+      font-weight: 800;
+      text-align: center;
+      box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.35);
+    }
     .mark-correct {
       color: #4ade80;
       font-weight: 800;
@@ -2107,19 +2114,17 @@
       const overall = calculateOverallStandings();
 
       const matchHeaders = league.matches.map(m => `${m.home} - ${m.away}`);
-      const totalCols = matchHeaders.length + 3;
+      const totalCols = matchHeaders.length + 2;
 
       let tableRowsHtml = `<tr><th style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;">Oyuncu</th>`;
       matchHeaders.forEach(mh => {
         tableRowsHtml += `<th style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;">${escapeHtml(mh)}</th>`;
       });
-      tableRowsHtml += `<th style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;">Yanlış</th>`;
-      tableRowsHtml += `<th style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;">Kaybetme İhtimali</th></tr>`;
+      tableRowsHtml += `<th style="background:#1e293b;color:#ffffff;border:1px solid #94a3b8;">Yanlış</th></tr>`;
 
       league.players.forEach(p => {
         const picks = league.predictions[p.name];
-        const pDiv = divStats.playerDivergence[p.name];
-        const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
+        const isMaxWrongCell = Boolean(picks) && maxWrong > 0 && wrongCounts[p.name] === maxWrong;
         tableRowsHtml += `<tr><td style="font-weight:bold;border:1px solid #cbd5e1;">${escapeHtml(p.name)}</td>`;
         league.matches.forEach(m => {
           const pickVal = picks ? (picks[m.id] || "-") : "Gizli";
@@ -2131,8 +2136,10 @@
           const styleStr = picks ? getExcelCellStyle(picks[m.id]) : "text-align:center;";
           tableRowsHtml += `<td style="border:1px solid #cbd5e1;${styleStr}">${escapeHtml(cellVal)}</td>`;
         });
-        tableRowsHtml += `<td style="text-align:center;border:1px solid #cbd5e1;">${picks ? wrongCounts[p.name] : "-"}</td>`;
-        tableRowsHtml += `<td style="text-align:center;border:1px solid #cbd5e1;">${escapeHtml(ihtimalText)}</td></tr>`;
+        const wrongCellStyle = isMaxWrongCell
+          ? "text-align:center;border:1px solid #cbd5e1;background-color:#fee2e2;color:#7f1d1d;font-weight:bold;"
+          : "text-align:center;border:1px solid #cbd5e1;";
+        tableRowsHtml += `<td style="${wrongCellStyle}">${picks ? wrongCounts[p.name] : "-"}</td></tr>`;
       });
 
       const divSummaryText = divStats.evaluated > 0
@@ -2346,11 +2353,10 @@
       const drawSummary = getDrawMastersSummary(league, divStats);
       const highestRisk = getHighestRiskSummary(league, divStats);
 
-      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${league.matches.map(m => `<th>${escapeHtml(m.home.slice(0,6))}-${escapeHtml(m.away.slice(0,6))}</th>`).join("")}<th>Yanlış</th><th>Kaybetme İhtimali</th></tr></thead><tbody>`;
+      let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${league.matches.map(m => `<th>${escapeHtml(m.home.slice(0,6))}-${escapeHtml(m.away.slice(0,6))}</th>`).join("")}<th>Yanlış</th></tr></thead><tbody>`;
       league.players.forEach(p => {
         const picks = league.predictions[p.name];
-        const pDiv = divStats.playerDivergence[p.name];
-        const ihtimalText = (picks && pDiv && pDiv.evaluated > 0) ? `%${pDiv.percent} (${pDiv.count}/${pDiv.evaluated})` : "-";
+        const isMaxWrongCell = Boolean(picks) && maxWrong > 0 && wrongCounts[p.name] === maxWrong;
         html += `<tr><td><strong>${escapeHtml(p.name)}</strong></td>`;
         league.matches.forEach(m => {
           const pickVal = picks ? (picks[m.id] || "-") : "Gizli";
@@ -2362,7 +2368,7 @@
           }
           html += `<td${picks ? getPickClass(picks[m.id]) : ""}>${escapeHtml(pickVal)}${markHtml}</td>`;
         });
-        html += `<td>${picks ? wrongCounts[p.name] : "-"}</td><td>${escapeHtml(ihtimalText)}</td></tr>`;
+        html += `<td${isMaxWrongCell ? ' class="wrong-max"' : ""}>${picks ? wrongCounts[p.name] : "-"}</td></tr>`;
       });
       html += `</tbody></table></div>`;
 
