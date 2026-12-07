@@ -58,6 +58,17 @@
       font-weight: 700;
       text-align: center;
     }
+    .summary-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -308,6 +319,35 @@
       return "";
     }
 
+    function calculateDivergenceStats() {
+      const lockedPlayers = state.players.filter(p => Boolean(state.predictions[p.name]));
+      if (lockedPlayers.length < 2 || state.matches.length === 0) {
+        return { evaluated: 0, divergentCount: 0, percent: 0 };
+      }
+
+      let evaluated = 0;
+      let divergentCount = 0;
+
+      state.matches.forEach(m => {
+        const choices = new Set();
+        let count = 0;
+        lockedPlayers.forEach(p => {
+          const val = state.predictions[p.name][m.id];
+          if (val) {
+            choices.add(val);
+            count++;
+          }
+        });
+        if (count >= 2) {
+          evaluated++;
+          if (choices.size > 1) divergentCount++;
+        }
+      });
+
+      const percent = evaluated > 0 ? Math.round((divergentCount / evaluated) * 100) : 0;
+      return { evaluated, divergentCount, percent };
+    }
+
     function renderGroupSection() {
       const canSee = Boolean(currentPlayer && state.predictions[currentPlayer]);
       document.getElementById("groupLockNotice").classList.toggle("hidden", canSee);
@@ -330,6 +370,7 @@
 
       const maxWrong = Math.max(0, ...Object.values(wrongCounts));
       const losers = state.players.filter(p => maxWrong > 0 && wrongCounts[p.name] === maxWrong).map(p => p.name);
+      const divStats = calculateDivergenceStats();
 
       let html = `<div id="groupTableWrap" class="table-wrap"><table><thead><tr><th>Oyuncu</th>${state.matches.map(m => `<th>${m.home.slice(0,6)}-${m.away.slice(0,6)}</th>`).join("")}<th>Yanlış</th></tr></thead><tbody>`;
       state.players.forEach(p => {
@@ -343,9 +384,16 @@
       });
       html += `</tbody></table></div>`;
 
-      if (losers.length > 0) {
-        html += `<p style="margin-top:10px;"><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${losers.join(", ")}</p>`;
+      html += `<div class="summary-box">`;
+      if (divStats.evaluated > 0) {
+        html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> %${divStats.percent} (${divStats.evaluated} maçın ${divStats.divergentCount} tanesinde farklı tahmin yapıldı)</div>`;
+      } else {
+        html += `<div><strong>Farklı Tahmin Yüzdesi (Ayrışma / Ters Köşe):</strong> En az 2 oyuncu tahminini kilitlediğinde hesaplanır.</div>`;
       }
+      if (losers.length > 0) {
+        html += `<div><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${losers.join(", ")}</div>`;
+      }
+      html += `</div>`;
 
       box.innerHTML = html;
 
