@@ -645,7 +645,7 @@
         detailHtml = `<div class="finished-meta">${summary.decidedMatches} sonuçlu maçta yanlış yapan oyuncu bulunmuyor.</div>`;
       } else {
         detailHtml = `
-          <div class="finished-loser-name">Bu Ligin Kaybedeni: ${escapeHtml(summary.losers.join(", "))}</div>
+          <div class="finished-loser-name">🎈 Bu Ligin Kaybedeni: ${escapeHtml(summary.losers.join(", "))}</div>
           <div class="finished-meta">${escapeHtml(league.title)} (${escapeHtml(league.week)}) — ${summary.maxWrong} yanlış (%${summary.wrongPercent} yanlış oranı, ${summary.decidedMatches} sonuçlu maç)</div>
         `;
       }
@@ -877,8 +877,8 @@
       const maxCorrect = Math.max(...list.map(x => x.correct));
       const maxWrong = Math.max(...list.map(x => x.wrong));
 
-      const winLabel = useFinalLabels ? "Kazanan" : "Kazanma Avantajı (En Çok Doğru)";
-      const lossLabel = useFinalLabels ? "Kaybeden" : "Kaybetme Riski (En Çok Yanlış)";
+      const winLabel = useFinalLabels ? "👑 Kazanan" : "👑 Kazanma Avantajı (En Çok Doğru)";
+      const lossLabel = useFinalLabels ? "🎈 Kaybeden" : "🎈 Kaybetme Riski (En Çok Yanlış)";
 
       list.forEach(item => {
         const isBestCorrect = maxCorrect > 0 && item.correct === maxCorrect;
@@ -1456,7 +1456,7 @@
             </tr>
             ${losers.length > 0 ? `
             <tr>
-              <td colspan="${totalCols}" style="border:1px solid #cbd5e1;background:#f8fafc;"><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${escapeHtml(losers.join(", "))}</td>
+              <td colspan="${totalCols}" style="border:1px solid #cbd5e1;background:#f8fafc;"><strong>🎈 Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${escapeHtml(losers.join(", "))}</td>
             </tr>` : ""}
           </table>
           <br />
@@ -1546,7 +1546,7 @@
         html += `<div><strong>En Yüksek Kaybetme İhtimali:</strong> ${escapeHtml(highestRisk.names.join(", "))} (%${highestRisk.piePercent} pasta payı, ${highestRisk.diffTotal} ikili ayrışma)</div>`;
       }
       if (losers.length > 0) {
-        html += `<div><strong>Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${escapeHtml(losers.join(", "))}</div>`;
+        html += `<div><strong>🎈 Tatlı / Yemek Borçlusu (${maxWrong} yanlış):</strong> ${escapeHtml(losers.join(", "))}</div>`;
       }
       html += `</div>`;
 
