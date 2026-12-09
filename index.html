@@ -907,28 +907,36 @@
         <input id="awayInput" placeholder="Deplasman Takımı" />
         <button onclick="addMatch()">Maç Ekle</button>
       </div>
+      <div id="adminMatchesList"></div>
       <div class="match-box" style="margin-top:12px; border-color:rgba(96, 165, 250, 0.35);">
         <div class="section-head" style="margin-bottom:8px;">
-          <h3 style="margin:0;">🌐 Ücretsiz API Fikstür &amp; Sonuç Senkronu (Süper Lig / ŞL)</h3>
-          <span class="badge">Ücretsiz Plan</span>
+          <h3 style="margin:0;">🌐 Ücretsiz API Fikstür &amp; Sonuç Senkronu (Süper Lig / ŞL / AL / KL)</h3>
+          <span class="badge">TheSportsDB</span>
         </div>
         <div class="row">
           <select id="apiPresetSelect" onchange="applyApiLeaguePreset()">
-            <option value="4339">Türkiye Süper Lig (TheSportsDB ID: 4339)</option>
-            <option value="4480">UEFA Şampiyonlar Ligi (TheSportsDB ID: 4480)</option>
+            <option value="4339">Türkiye Süper Lig (ID: 4339)</option>
+            <option value="4480">UEFA Şampiyonlar Ligi (ID: 4480)</option>
+            <option value="4481">UEFA Avrupa Ligi (ID: 4481)</option>
+            <option value="5071">UEFA Konferans Ligi (ID: 5071)</option>
             <option value="custom">Özel Lig ID Gir</option>
           </select>
-          <input id="apiLeagueIdInput" type="text" value="4339" placeholder="Lig ID (ör: 4339)" style="max-width:160px;" />
-          <input id="apiSeasonInput" type="text" value="2026-2027" placeholder="Sezon (ör: 2026-2027)" style="max-width:160px;" />
-          <input id="apiKeyInput" type="text" value="123" placeholder="Ücretsiz API Key (varsayılan: 123)" style="max-width:180px;" />
+          <input id="apiLeagueIdInput" type="text" value="4481" placeholder="Lig ID (ör: 4481)" style="max-width:150px;" />
+          <input id="apiSeasonInput" type="text" value="2026-2027" placeholder="Sezon (ör: 2026-2027)" style="max-width:150px;" />
+          <input id="apiKeyInput" type="text" value="123" placeholder="API Key (varsayılan: 123)" style="max-width:160px;" />
         </div>
-        <div class="row" style="margin-bottom:0;">
+        <div class="row" style="margin-bottom:8px;">
+          <input id="apiRoundFilterInput" type="text" placeholder="Hafta/Round filtresi (opsiyonel, ör: 6)" style="max-width:240px;" />
           <button type="button" onclick="syncFixturesFromFreeApi()">Fikstürü Aktif Lige Çek</button>
           <button type="button" class="secondary" onclick="syncResultsFromFreeApi()">Maç Sonuçlarını Güncelle (1/X/2)</button>
         </div>
-        <div id="apiSyncStatus" class="status" style="margin:10px 0 0 0;">Hazır. Ücretsiz API kotasını korumak için senkronu yalnızca gerektiğinde çalıştır.</div>
+        <label class="check-row" for="autoResultSyncCheckbox" style="margin-bottom:8px;">
+          <input id="autoResultSyncCheckbox" type="checkbox" onchange="toggleAutoResultSync(this.checked)" />
+          <span>Sonuçları arka planda otomatik kontrol et (her 5 dakikada bir seçili ligin 1/X/2 sonuçlarını günceller)</span>
+        </label>
+        <div id="apiSyncStatus" class="status" style="margin:0;">Hazır. Avrupa Ligi (4481) veya Konferans Ligi (5071) seçip fikstür ya da sonuç çekebilirsin.</div>
       </div>
-      <div id="adminMatchesList"></div>
+
       <h3>Yedekleme (JSON)</h3>
       <div class="row">
         <button class="secondary" onclick="downloadBackupJson()">💾 Yedek JSON İndir</button>
@@ -2435,7 +2443,7 @@
         }))
         .sort((a, b) => {
           if (b.lossProbability !== a.lossProbability) return b.lossProbability - a.lossProbability;
-          if (b.wrong !== a.wrong) return a.wrong - b.wrong;
+          if (b.wrong !== a.wrong) return b.wrong - a.wrong;
           return a.name.localeCompare(b.name, "tr");
         });
 
@@ -3554,6 +3562,8 @@
       `).join("");
     }
 
+    let autoResultSyncTimer = null;
+
     function applyApiLeaguePreset() {
       const sel = document.getElementById("apiPresetSelect");
       const idInput = document.getElementById("apiLeagueIdInput");
@@ -3572,7 +3582,7 @@
         .replace(/ş/g, "s")
         .replace(/ö/g, "o")
         .replace(/ç/g, "c")
-        .replace(/\b(sk|jk|fk|spor|fc|cf|a\.s\.|as|belediyespor|bld)\b/g, "")
+        .replace(/\b(sk|jk|fk|spor|fc|cf|a\.s\.|as|belediyespor|bld|afc|ssc|rsc|nk|gnk|kks)\b/g, "")
         .replace(/[^a-z0-9]/g, "")
         .trim();
     }
@@ -3586,15 +3596,7 @@
       return "X";
     }
 
-    async function fetchTheSportsDbEvents(leagueId, season, apiKey, mode) {
-      const key = encodeURIComponent((apiKey || "123").trim() || "123");
-      const lid = encodeURIComponent((leagueId || "").trim());
-      const sea = encodeURIComponent((season || "").trim());
-
-      const url = mode === "results"
-        ? `https://www.thesportsdb.com/api/v1/json/${key}/eventsseason.php?id=${lid}&s=${encodeURIComponent(sea)}`
-        : `https://www.thesportsdb.com/api/v1/json/${key}/eventsnextleague.php?id=${lid}`;
-
+    async function fetchEventsByEndpoint(url) {
       const res = await fetch(url);
       if (!res.ok) {
         throw new Error(`API isteği başarısız oldu (HTTP ${res.status}).`);
@@ -3603,11 +3605,22 @@
       return Array.isArray(data.events) ? data.events : [];
     }
 
+    function filterEventsByRoundIfNeeded(events, roundFilter) {
+      const cleanRound = String(roundFilter || "").trim();
+      if (!cleanRound) return events;
+      const filtered = events.filter(ev => {
+        const roundVal = String(ev.intRound || ev.strRound || "").trim();
+        return roundVal === cleanRound || roundVal.endsWith(" " + cleanRound) || roundVal.includes(cleanRound);
+      });
+      return filtered.length > 0 ? filtered : events;
+    }
+
     async function syncFixturesFromFreeApi() {
       const statusEl = document.getElementById("apiSyncStatus");
-      const leagueId = document.getElementById("apiLeagueIdInput").value.trim();
-      const season = document.getElementById("apiSeasonInput").value.trim();
-      const apiKey = document.getElementById("apiKeyInput").value.trim();
+      const leagueId = (document.getElementById("apiLeagueIdInput")?.value || "").trim();
+      const season = (document.getElementById("apiSeasonInput")?.value || "2026-2027").trim();
+      const apiKey = encodeURIComponent(((document.getElementById("apiKeyInput")?.value || "123").trim()) || "123");
+      const roundFilter = (document.getElementById("apiRoundFilterInput")?.value || "").trim();
 
       if (!leagueId) {
         alert("Lütfen bir Lig ID gir.");
@@ -3615,11 +3628,32 @@
       }
 
       try {
-        if (statusEl) statusEl.textContent = "Fikstür verisi ücretsiz API üzerinden çekiliyor...";
-        const events = await fetchTheSportsDbEvents(leagueId, season, apiKey, "fixtures");
+        if (statusEl) statusEl.textContent = "Fikstür verisi çekiliyor (sezon ve sıradaki maçlar kontrol ediliyor)...";
+
+        const lid = encodeURIComponent(leagueId);
+        const sea = encodeURIComponent(season);
+
+        let events = [];
+        if (season) {
+          events = await fetchEventsByEndpoint(`https://www.thesportsdb.com/api/v1/json/${apiKey}/eventsseason.php?id=${lid}&s=${sea}`);
+        }
         if (!events.length) {
-          if (statusEl) statusEl.textContent = "Bu lig için yaklaşan fikstür bulunamadı. Sezon veya Lig ID kontrol et.";
+          events = await fetchEventsByEndpoint(`https://www.thesportsdb.com/api/v1/json/${apiKey}/eventsnextleague.php?id=${lid}`);
+        }
+
+        if (!events.length) {
+          if (statusEl) statusEl.textContent = "Bu lig/sezon için maç kaydı bulunamadı. Lig ID ve sezon bilgisini kontrol et.";
           return;
+        }
+
+        let candidateEvents = filterEventsByRoundIfNeeded(events, roundFilter);
+        if (!roundFilter) {
+          const unplayed = candidateEvents.filter(ev =>
+            ev.intHomeScore === null || ev.intHomeScore === undefined || String(ev.intHomeScore).trim() === ""
+          );
+          if (unplayed.length > 0) {
+            candidateEvents = unplayed;
+          }
         }
 
         const league = getActiveLeague();
@@ -3628,7 +3662,7 @@
         );
 
         let addedCount = 0;
-        events.forEach(ev => {
+        candidateEvents.forEach(ev => {
           const home = String(ev.strHomeTeam || "").trim();
           const away = String(ev.strAwayTeam || "").trim();
           if (!home || !away) return;
@@ -3648,31 +3682,40 @@
         await saveStateToCloud();
         renderAll();
         if (statusEl) {
-          statusEl.textContent = `${addedCount} yeni maç aktif lige eklendi (toplam ${events.length} API maçı tarandı).`;
+          statusEl.textContent = `${addedCount} yeni maç aktif lige eklendi (${candidateEvents.length} aday maç incelendi, toplam ${events.length} kayıt).`;
         }
       } catch (err) {
-        if (statusEl) statusEl.textContent = `Senkron hatası: ${err.message || "Bağlantı sorunu"}`;
+        if (statusEl) statusEl.textContent = `Fikstür çekme hatası: ${err.message || "Bağlantı sorunu"}`;
       }
     }
 
-    async function syncResultsFromFreeApi() {
+    async function syncResultsFromFreeApi(silentMode = false) {
       const statusEl = document.getElementById("apiSyncStatus");
-      const leagueId = document.getElementById("apiLeagueIdInput").value.trim();
-      const season = document.getElementById("apiSeasonInput").value.trim();
-      const apiKey = document.getElementById("apiKeyInput").value.trim();
+      const leagueId = (document.getElementById("apiLeagueIdInput")?.value || "").trim();
+      const season = (document.getElementById("apiSeasonInput")?.value || "2026-2027").trim();
+      const apiKey = encodeURIComponent(((document.getElementById("apiKeyInput")?.value || "123").trim()) || "123");
 
       if (!leagueId) {
-        alert("Lütfen bir Lig ID gir.");
+        if (!silentMode) alert("Lütfen bir Lig ID gir.");
         return;
       }
 
       try {
-        if (statusEl) statusEl.textContent = "Maç sonuçları ücretsiz API üzerinden kontrol ediliyor...";
-        const events = await fetchTheSportsDbEvents(leagueId, season, apiKey, "results");
-        const league = getActiveLeague();
+        if (statusEl && !silentMode) statusEl.textContent = "Maç sonuçları API üzerinden kontrol ediliyor...";
 
+        const lid = encodeURIComponent(leagueId);
+        const sea = encodeURIComponent(season);
+
+        const seasonEvents = season
+          ? await fetchEventsByEndpoint(`https://www.thesportsdb.com/api/v1/json/${apiKey}/eventsseason.php?id=${lid}&s=${sea}`)
+          : [];
+        const pastEvents = await fetchEventsByEndpoint(`https://www.thesportsdb.com/api/v1/json/${apiKey}/eventspastleague.php?id=${lid}`);
+
+        const allEvents = [...seasonEvents, ...pastEvents];
+        const league = getActiveLeague();
         const resultMap = new Map();
-        events.forEach(ev => {
+
+        allEvents.forEach(ev => {
           const homeKey = normalizeTeamForMatch(ev.strHomeTeam);
           const awayKey = normalizeTeamForMatch(ev.strAwayTeam);
           if (!homeKey || !awayKey) return;
@@ -3695,13 +3738,30 @@
           }
         });
 
-        await saveStateToCloud();
-        renderAll();
+        if (updatedCount > 0) {
+          await saveStateToCloud();
+          renderAll();
+        }
+
         if (statusEl) {
-          statusEl.textContent = `${updatedCount} maçın sonucu güncellendi (1/X/2). Eşleşmeyen maçları manuel kontrol edebilirsin.`;
+          const nowTime = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+          statusEl.textContent = `${updatedCount} maçın sonucu güncellendi (1/X/2) · Son kontrol: ${nowTime}`;
         }
       } catch (err) {
         if (statusEl) statusEl.textContent = `Sonuç güncelleme hatası: ${err.message || "Bağlantı sorunu"}`;
+      }
+    }
+
+    function toggleAutoResultSync(enabled) {
+      if (autoResultSyncTimer) {
+        clearInterval(autoResultSyncTimer);
+        autoResultSyncTimer = null;
+      }
+      if (enabled) {
+        syncResultsFromFreeApi(true);
+        autoResultSyncTimer = setInterval(() => {
+          syncResultsFromFreeApi(true);
+        }, 5 * 60 * 1000);
       }
     }
 
