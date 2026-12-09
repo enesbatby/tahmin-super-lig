@@ -929,6 +929,12 @@
           <input id="apiRoundFilterInput" type="text" value="6" placeholder="Hafta/Round filtresi (opsiyonel, ör: 6)" style="max-width:240px;" />
           <button type="button" onclick="syncFixturesFromFreeApi()">Fikstürü Aktif Lige Çek</button>
           <button type="button" class="secondary" onclick="syncResultsFromFreeApi()">Maç Sonuçlarını Güncelle (1/X/2)</button>
+          <button type="button" class="new-league-btn" onclick="loadUelMatchday6Preset()">⚡ 2026-27 AL 6. Hafta Hazır Fikstürü</button>
+        </div>
+        <div class="match-box" style="margin-bottom:8px;">
+          <div style="font-size:12px; font-weight:700; color:#cbd5e1; margin-bottom:6px;">Toplu Fikstür Yapıştır (Her satıra: Ev Sahibi - Deplasman veya Ev Sahibi vs Deplasman)</div>
+          <textarea id="bulkFixturesTextarea" rows="4" placeholder="Örnek:&#10;Bayer 04 Leverkusen - Beşiktaş&#10;RSC Anderlecht - TSG 1899 Hoffenheim&#10;Olympique Marsilya - RC Celta de Vigo" style="width:100%; min-height:84px; margin-bottom:8px;"></textarea>
+          <button type="button" class="secondary" onclick="importBulkFixtures()">Listeden Maçları Aktif Lige Ekle</button>
         </div>
         <label class="check-row" for="autoResultSyncCheckbox" style="margin-bottom:8px;">
           <input id="autoResultSyncCheckbox" type="checkbox" onchange="toggleAutoResultSync(this.checked)" />
@@ -3563,6 +3569,92 @@
     }
 
     let autoResultSyncTimer = null;
+
+    const UEL_2026_27_MD6_FIXTURES = [
+      ["Ararat-Ermenistan", "NEC"],
+      ["RSC Anderlecht", "TSG 1899 Hoffenheim"],
+      ["Olympique Marsilya", "RC Celta de Vigo"],
+      ["Stade Rennais FC", "GNK Dinamo Zagreb"],
+      ["Jagiellonia Białystok", "Crystal Palace FC"],
+      ["NK Celje", "Olimpiakos"],
+      ["MH Hapoel Be'er Şeva", "Juventus FC"],
+      ["Omonya", "Celtic FC"],
+      ["AZ Alkmaar", "SK Sturm Graz"],
+      ["Real Sociedad", "Torreense"],
+      ["Olympique Lyonnais", "Royale Union Saint-Gilloise"],
+      ["FC Red Bull Salzburg", "Sparta Prag"],
+      ["Bayer 04 Leverkusen", "Beşiktaş"],
+      ["SL Benfica", "OFİ"],
+      ["Levski Sofya", "Lillestrøm SK"],
+      ["KKS Lech Poznań", "Ferençvaroş"],
+      ["AFC Bournemouth", "Viktoria Plzeň FK"],
+      ["AC Milan", "Sunderland AFC"]
+    ];
+
+    async function addPairsToActiveLeague(pairs, sourceLabel) {
+      const statusEl = document.getElementById("apiSyncStatus");
+      const league = getActiveLeague();
+      const existingKeys = new Set(
+        (league.matches || []).map(m => `${normalizeTeamForMatch(m.home)}__${normalizeTeamForMatch(m.away)}`)
+      );
+
+      let addedCount = 0;
+      pairs.forEach(([homeRaw, awayRaw], idx) => {
+        const home = String(homeRaw || "").trim();
+        const away = String(awayRaw || "").trim();
+        if (!home || !away) return;
+        const pairKey = `${normalizeTeamForMatch(home)}__${normalizeTeamForMatch(away)}`;
+        if (existingKeys.has(pairKey)) return;
+
+        existingKeys.add(pairKey);
+        league.matches.push({
+          id: "m_" + Date.now() + "_" + idx + "_" + addedCount,
+          home,
+          away,
+          result: ""
+        });
+        addedCount++;
+      });
+
+      await saveStateToCloud();
+      renderAll();
+      if (statusEl) {
+        statusEl.textContent = `${sourceLabel}: ${addedCount} yeni maç aktif lige eklendi (${pairs.length} maç kontrol edildi).`;
+      }
+    }
+
+    async function loadUelMatchday6Preset() {
+      await addPairsToActiveLeague(UEL_2026_27_MD6_FIXTURES, "2026-27 UEFA Avrupa Ligi 6. Hafta");
+    }
+
+    async function importBulkFixtures() {
+      const ta = document.getElementById("bulkFixturesTextarea");
+      const raw = (ta ? ta.value : "").trim();
+      if (!raw) {
+        alert("Lütfen en az bir maç satırı yapıştır.");
+        return;
+      }
+
+      const lines = raw.split(/
+?
+/).map(l => l.trim()).filter(Boolean);
+      const pairs = [];
+      lines.forEach(line => {
+        const cleaned = line.replace(/^\d+[\).\-\s]+/, "").trim();
+        const parts = cleaned.split(/\s+(?:-|–|—|vs\.?|v)\s+/i);
+        if (parts.length >= 2) {
+          pairs.push([parts[0].trim(), parts.slice(1).join(" - ").trim()]);
+        }
+      });
+
+      if (pairs.length === 0) {
+        alert("Satır formatı tanınamadı. Her satırı 'Ev Sahibi - Deplasman' şeklinde yaz.");
+        return;
+      }
+
+      await addPairsToActiveLeague(pairs, "Toplu Fikstür İçe Aktarma");
+      if (ta) ta.value = "";
+    }
 
     function applyApiLeaguePreset() {
       const sel = document.getElementById("apiPresetSelect");
