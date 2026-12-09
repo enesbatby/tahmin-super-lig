@@ -926,7 +926,7 @@
           <input id="apiKeyInput" type="text" value="123" placeholder="API Key (varsayılan: 123)" style="max-width:160px;" />
         </div>
         <div class="row" style="margin-bottom:8px;">
-          <input id="apiRoundFilterInput" type="text" placeholder="Hafta/Round filtresi (opsiyonel, ör: 6)" style="max-width:240px;" />
+          <input id="apiRoundFilterInput" type="text" value="6" placeholder="Hafta/Round filtresi (opsiyonel, ör: 6)" style="max-width:240px;" />
           <button type="button" onclick="syncFixturesFromFreeApi()">Fikstürü Aktif Lige Çek</button>
           <button type="button" class="secondary" onclick="syncResultsFromFreeApi()">Maç Sonuçlarını Güncelle (1/X/2)</button>
         </div>
@@ -3605,14 +3605,58 @@
       return Array.isArray(data.events) ? data.events : [];
     }
 
+    function matchesRoundFilter(ev, cleanRound) {
+      if (!cleanRound) return true;
+      const target = cleanRound.toLowerCase();
+      const intRoundStr = String(ev.intRound ?? "").trim().toLowerCase();
+      const strRoundStr = String(ev.strRound ?? "").trim().toLowerCase();
+      const eventNameStr = String(ev.strEvent ?? "").trim().toLowerCase();
+
+      // Exact numeric match on intRound (e.g. "6" matches "6", not "16")
+      if (intRoundStr && intRoundStr === target) return true;
+
+      // Exact token or phrase match on strRound (e.g. "6", "Round 6", "Matchday 6", "League Phase - 6")
+      if (strRoundStr) {
+        if (strRoundStr === target) return true;
+        // Word boundary check for numbers like "6"
+        const numRegex = new RegExp(`(^|[^0-9])${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^0-9]|$)`);
+        if (/^\d+$/.test(target) && numRegex.test(strRoundStr)) {
+          // Exclude qualifying rounds if user asks for league week 6
+          if (!strRoundStr.includes("qualif") && !strRoundStr.includes("eleme")) {
+            return true;
+          }
+        }
+        if (!/^\d+$/.test(target) && strRoundStr.includes(target)) {
+          return true;
+        }
+      }
+
+      if (/^\d+$/.test(target) && eventNameStr) {
+        const mdRegex = new RegExp(`(matchday|round|hafta|md)\s*[-:#]?\s*${target}([^0-9]|$)`, "i");
+        if (mdRegex.test(eventNameStr)) return true;
+      }
+
+      return false;
+    }
+
     function filterEventsByRoundIfNeeded(events, roundFilter) {
       const cleanRound = String(roundFilter || "").trim();
-      if (!cleanRound) return events;
-      const filtered = events.filter(ev => {
-        const roundVal = String(ev.intRound || ev.strRound || "").trim();
-        return roundVal === cleanRound || roundVal.endsWith(" " + cleanRound) || roundVal.includes(cleanRound);
+      if (!cleanRound) {
+        return { matched: events, strictFilter: false, availableRounds: [] };
+      }
+
+      const roundsSet = new Set();
+      events.forEach(ev => {
+        const rLabel = String(ev.strRound || ev.intRound || "").trim();
+        if (rLabel) roundsSet.add(rLabel);
       });
-      return filtered.length > 0 ? filtered : events;
+
+      const matched = events.filter(ev => matchesRoundFilter(ev, cleanRound));
+      return {
+        matched,
+        strictFilter: true,
+        availableRounds: Array.from(roundsSet).slice(0, 12)
+      };
     }
 
     async function syncFixturesFromFreeApi() {
@@ -3646,7 +3690,18 @@
           return;
         }
 
-        let candidateEvents = filterEventsByRoundIfNeeded(events, roundFilter);
+        const filterResult = filterEventsByRoundIfNeeded(events, roundFilter);
+        if (filterResult.strictFilter && filterResult.matched.length === 0) {
+          const sampleRounds = filterResult.availableRounds.length > 0
+            ? ` (API'deki turlar: ${filterResult.availableRounds.join(", ")})`
+            : "";
+          if (statusEl) {
+            statusEl.textContent = `"${roundFilter}" hafta/tur filtresine uyan maç bulunamadı${sampleRounds}. Eleme turlarını eklememek için kayıt yapılmadı.`;
+          }
+          return;
+        }
+
+        let candidateEvents = filterResult.matched;
         if (!roundFilter) {
           const unplayed = candidateEvents.filter(ev =>
             ev.intHomeScore === null || ev.intHomeScore === undefined || String(ev.intHomeScore).trim() === ""
@@ -3682,7 +3737,8 @@
         await saveStateToCloud();
         renderAll();
         if (statusEl) {
-          statusEl.textContent = `${addedCount} yeni maç aktif lige eklendi (${candidateEvents.length} aday maç incelendi, toplam ${events.length} kayıt).`;
+          const roundInfo = roundFilter ? ` · Tur/Hafta: ${roundFilter}` : "";
+          statusEl.textContent = `${addedCount} yeni maç aktif lige eklendi (${candidateEvents.length} aday maç incelendi, toplam ${events.length} kayıt${roundInfo}).`;
         }
       } catch (err) {
         if (statusEl) statusEl.textContent = `Fikstür çekme hatası: ${err.message || "Bağlantı sorunu"}`;
