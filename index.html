@@ -3635,9 +3635,7 @@
         return;
       }
 
-      const lines = raw.split(/
-?
-/).map(l => l.trim()).filter(Boolean);
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const pairs = [];
       lines.forEach(line => {
         const cleaned = line.replace(/^\d+[\).\-\s]+/, "").trim();
@@ -3704,16 +3702,12 @@
       const strRoundStr = String(ev.strRound ?? "").trim().toLowerCase();
       const eventNameStr = String(ev.strEvent ?? "").trim().toLowerCase();
 
-      // Exact numeric match on intRound (e.g. "6" matches "6", not "16")
       if (intRoundStr && intRoundStr === target) return true;
 
-      // Exact token or phrase match on strRound (e.g. "6", "Round 6", "Matchday 6", "League Phase - 6")
       if (strRoundStr) {
         if (strRoundStr === target) return true;
-        // Word boundary check for numbers like "6"
         const numRegex = new RegExp(`(^|[^0-9])${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^0-9]|$)`);
         if (/^\d+$/.test(target) && numRegex.test(strRoundStr)) {
-          // Exclude qualifying rounds if user asks for league week 6
           if (!strRoundStr.includes("qualif") && !strRoundStr.includes("eleme")) {
             return true;
           }
