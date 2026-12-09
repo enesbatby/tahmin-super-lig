@@ -635,6 +635,47 @@
       border-top: 1px solid rgba(148, 163, 184, 0.18);
       animation: cardReveal 0.2s ease-out;
     }
+    .sim-preset-box {
+      padding: 10px 12px;
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 9px;
+      margin-bottom: 10px;
+    }
+    .sim-preset-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sim-preset-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .sim-player-chip {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #e2e8f0;
+      box-shadow: none;
+    }
+    .sim-player-chip:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(125, 211, 252, 0.45);
+    }
+    .sim-player-chip.active {
+      background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+      border-color: #7dd3fc;
+      color: #ffffff;
+    }
     .sim-head {
       display: flex;
       justify-content: space-between;
@@ -661,6 +702,21 @@
       border: 1px solid rgba(148, 163, 184, 0.16);
       border-radius: 8px;
       font-size: 13px;
+    }
+    .sim-match-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sim-preset-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(2, 132, 199, 0.22);
+      color: #7dd3fc;
+      border: 1px solid rgba(125, 211, 252, 0.32);
     }
     .sim-btn-group {
       display: flex;
@@ -1037,6 +1093,8 @@
     let draftPicks = {};
     let lockConfirmed = false;
     let simResults = {};
+    let simPresetPlayerName = "";
+    let simIsCustomEdited = false;
     let isScenarioSimOpen = false;
     let isAdminAuthenticated = false;
     let selectedCompletedLeagueId = "";
@@ -1128,6 +1186,8 @@
       draftPicks = {};
       lockConfirmed = false;
       simResults = {};
+      simPresetPlayerName = "";
+      simIsCustomEdited = false;
       isScenarioSimOpen = false;
       if (currentPlayer) {
         const league = getActiveLeague();
@@ -1186,6 +1246,8 @@
       draftPicks = {};
       lockConfirmed = false;
       simResults = {};
+      simPresetPlayerName = "";
+      simIsCustomEdited = false;
       isScenarioSimOpen = false;
       if (inputEl) inputEl.value = "";
       await saveStateToCloud();
@@ -1255,6 +1317,8 @@
         draftPicks = {};
         lockConfirmed = false;
         simResults = {};
+        simPresetPlayerName = "";
+        simIsCustomEdited = false;
         isScenarioSimOpen = false;
         if (currentPlayer) {
           const activeLeague = getActiveLeague();
@@ -1521,6 +1585,8 @@
       draftPicks = existing ? { ...existing } : {};
       lockConfirmed = false;
       simResults = {};
+      simPresetPlayerName = "";
+      simIsCustomEdited = false;
       isScenarioSimOpen = false;
       document.getElementById("pinInput").value = "";
       renderAll();
@@ -1531,6 +1597,8 @@
       draftPicks = {};
       lockConfirmed = false;
       simResults = {};
+      simPresetPlayerName = "";
+      simIsCustomEdited = false;
       isScenarioSimOpen = false;
       const curInput = document.getElementById("selfCurrentPinInput");
       const nextInput = document.getElementById("selfNewPinInput");
@@ -1659,6 +1727,25 @@
       renderScenarioSimulator();
     }
 
+    function applyPlayerScenarioPreset(playerName) {
+      if (!currentPlayer) return;
+      const league = getActiveLeague();
+      const playerPicks = league.predictions[playerName];
+      if (!playerPicks) return;
+
+      const nextSim = {};
+      (league.matches || []).forEach(m => {
+        if (!m.result && playerPicks[m.id]) {
+          nextSim[m.id] = playerPicks[m.id];
+        }
+      });
+
+      simResults = nextSim;
+      simPresetPlayerName = playerName;
+      simIsCustomEdited = false;
+      renderScenarioSimulator();
+    }
+
     function setSimMatchResult(matchId, code) {
       if (!currentPlayer) return;
       if (!code) {
@@ -1666,11 +1753,16 @@
       } else {
         simResults[matchId] = code;
       }
+      if (simPresetPlayerName) {
+        simIsCustomEdited = true;
+      }
       renderScenarioSimulator();
     }
 
     function resetSimResults() {
       simResults = {};
+      simPresetPlayerName = "";
+      simIsCustomEdited = false;
       renderScenarioSimulator();
     }
 
@@ -1711,6 +1803,52 @@
         box.classList.remove("hidden");
         return;
       }
+
+      const presetCandidates = (league.players || []).map(p => {
+        const picks = league.predictions[p.name] || {};
+        const matchedCount = simMatches.filter(m => Boolean(picks[m.id])).length;
+        return {
+          name: p.name,
+          shortName: getShortPlayerName(p.name),
+          matchedCount
+        };
+      });
+
+      const presetStatusText = simPresetPlayerName
+        ? (simIsCustomEdited
+            ? `${simPresetPlayerName} senaryosu uygulandı + maçlar özel düzenlendi`
+            : `${simPresetPlayerName}'in kalan tahminleri tutarsa senaryosu aktif`)
+        : "İstersen bir oyuncunun kalan tahminlerini tek tıkla senaryoya yükleyebilirsin";
+
+      const presetChipsHtml = presetCandidates.length > 0
+        ? presetCandidates.map(cand => {
+            const isSelected = simPresetPlayerName === cand.name;
+            const disabledAttr = cand.matchedCount === 0 ? "disabled" : "";
+            return `
+              <button
+                type="button"
+                class="sim-player-chip ${isSelected ? "active" : ""}"
+                ${disabledAttr}
+                onclick="applyPlayerScenarioPreset('${escapeHtml(cand.name)}')"
+                title="${escapeHtml(cand.name)} (${cand.matchedCount}/${simMatches.length} kalan maç tahmini)"
+              >
+                ${escapeHtml(cand.shortName)} (${cand.matchedCount})
+              </button>
+            `;
+          }).join("")
+        : `<span class="status" style="margin:0;">Kayıtlı oyuncu bulunamadı.</span>`;
+
+      const presetBoxHtml = `
+        <div class="sim-preset-box">
+          <div class="sim-preset-label">
+            <span>🎯 Oyuncunun Kalan Tahminleri Tutarsa Senaryosu</span>
+            <span class="status" style="margin:0; font-size:12px;">${escapeHtml(presetStatusText)}</span>
+          </div>
+          <div class="sim-preset-chips">${presetChipsHtml}</div>
+        </div>
+      `;
+
+      const presetOwnerPicks = simPresetPlayerName ? (league.predictions[simPresetPlayerName] || {}) : null;
 
       const simRows = (league.players || []).map(p => {
         const picks = league.predictions[p.name] || {};
@@ -1754,9 +1892,16 @@
       const matchControlsHtml = simMatches.length > 0
         ? simMatches.map(m => {
             const cur = simResults[m.id] || "";
+            const presetPick = presetOwnerPicks ? presetOwnerPicks[m.id] : "";
+            const tagHtml = presetPick
+              ? `<span class="sim-preset-tag">${escapeHtml(getShortPlayerName(simPresetPlayerName))}: ${escapeHtml(presetPick)}</span>`
+              : "";
             return `
               <div class="sim-match-row">
-                <span class="match-teams">${escapeHtml(m.home)} <span class="match-vs">vs</span> ${escapeHtml(m.away)}</span>
+                <div class="sim-match-meta">
+                  <span class="match-teams">${escapeHtml(m.home)} <span class="match-vs">vs</span> ${escapeHtml(m.away)}</span>
+                  ${tagHtml}
+                </div>
                 <div class="sim-btn-group">
                   <button type="button" class="sim-btn ${cur === "1" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', '1')">1</button>
                   <button type="button" class="sim-btn ${cur === "X" ? "active" : ""}" onclick="setSimMatchResult('${m.id}', 'X')">X</button>
@@ -1796,6 +1941,7 @@
             <div class="status" style="margin:0;">Yalnızca senin ekranında çalışır; veritabanındaki maç sonuçlarını değiştirmez.</div>
             <button type="button" class="secondary" style="padding:6px 10px; font-size:12px;" onclick="resetSimResults()">Simülasyonu Sıfırla</button>
           </div>
+          ${presetBoxHtml}
           <div class="sim-match-list">${matchControlsHtml}</div>
           ${loserNoticeHtml}
           <div class="table-wrap">
@@ -3221,6 +3367,8 @@
       draftPicks = {};
       lockConfirmed = false;
       simResults = {};
+      simPresetPlayerName = "";
+      simIsCustomEdited = false;
       await saveStateToCloud();
       renderAll();
     }
