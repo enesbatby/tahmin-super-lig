@@ -907,6 +907,27 @@
         <input id="awayInput" placeholder="Deplasman Takımı" />
         <button onclick="addMatch()">Maç Ekle</button>
       </div>
+      <div class="match-box" style="margin-top:12px; border-color:rgba(96, 165, 250, 0.35);">
+        <div class="section-head" style="margin-bottom:8px;">
+          <h3 style="margin:0;">🌐 Ücretsiz API Fikstür &amp; Sonuç Senkronu (Süper Lig / ŞL)</h3>
+          <span class="badge">Ücretsiz Plan</span>
+        </div>
+        <div class="row">
+          <select id="apiPresetSelect" onchange="applyApiLeaguePreset()">
+            <option value="4339">Türkiye Süper Lig (TheSportsDB ID: 4339)</option>
+            <option value="4480">UEFA Şampiyonlar Ligi (TheSportsDB ID: 4480)</option>
+            <option value="custom">Özel Lig ID Gir</option>
+          </select>
+          <input id="apiLeagueIdInput" type="text" value="4339" placeholder="Lig ID (ör: 4339)" style="max-width:160px;" />
+          <input id="apiSeasonInput" type="text" value="2026-2027" placeholder="Sezon (ör: 2026-2027)" style="max-width:160px;" />
+          <input id="apiKeyInput" type="text" value="123" placeholder="Ücretsiz API Key (varsayılan: 123)" style="max-width:180px;" />
+        </div>
+        <div class="row" style="margin-bottom:0;">
+          <button type="button" onclick="syncFixturesFromFreeApi()">Fikstürü Aktif Lige Çek</button>
+          <button type="button" class="secondary" onclick="syncResultsFromFreeApi()">Maç Sonuçlarını Güncelle (1/X/2)</button>
+        </div>
+        <div id="apiSyncStatus" class="status" style="margin:10px 0 0 0;">Hazır. Ücretsiz API kotasını korumak için senkronu yalnızca gerektiğinde çalıştır.</div>
+      </div>
       <div id="adminMatchesList"></div>
       <h3>Yedekleme (JSON)</h3>
       <div class="row">
@@ -2414,7 +2435,7 @@
         }))
         .sort((a, b) => {
           if (b.lossProbability !== a.lossProbability) return b.lossProbability - a.lossProbability;
-          if (b.wrong !== a.wrong) return b.wrong - a.wrong;
+          if (b.wrong !== a.wrong) return a.wrong - b.wrong;
           return a.name.localeCompare(b.name, "tr");
         });
 
@@ -3531,6 +3552,157 @@
           </div>
         </div>
       `).join("");
+    }
+
+    function applyApiLeaguePreset() {
+      const sel = document.getElementById("apiPresetSelect");
+      const idInput = document.getElementById("apiLeagueIdInput");
+      if (!sel || !idInput) return;
+      if (sel.value !== "custom") {
+        idInput.value = sel.value;
+      }
+    }
+
+    function normalizeTeamForMatch(name) {
+      return String(name || "")
+        .toLowerCase()
+        .replace(/ı/g, "i")
+        .replace(/ğ/g, "g")
+        .replace(/ü/g, "u")
+        .replace(/ş/g, "s")
+        .replace(/ö/g, "o")
+        .replace(/ç/g, "c")
+        .replace(/\b(sk|jk|fk|spor|fc|cf|a\.s\.|as|belediyespor|bld)\b/g, "")
+        .replace(/[^a-z0-9]/g, "")
+        .trim();
+    }
+
+    function mapScoreToOutcome(homeScore, awayScore) {
+      const h = Number(homeScore);
+      const a = Number(awayScore);
+      if (!Number.isFinite(h) || !Number.isFinite(a)) return "";
+      if (h > a) return "1";
+      if (a > h) return "2";
+      return "X";
+    }
+
+    async function fetchTheSportsDbEvents(leagueId, season, apiKey, mode) {
+      const key = encodeURIComponent((apiKey || "123").trim() || "123");
+      const lid = encodeURIComponent((leagueId || "").trim());
+      const sea = encodeURIComponent((season || "").trim());
+
+      const url = mode === "results"
+        ? `https://www.thesportsdb.com/api/v1/json/${key}/eventsseason.php?id=${lid}&s=${encodeURIComponent(sea)}`
+        : `https://www.thesportsdb.com/api/v1/json/${key}/eventsnextleague.php?id=${lid}`;
+
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`API isteği başarısız oldu (HTTP ${res.status}).`);
+      }
+      const data = await res.json();
+      return Array.isArray(data.events) ? data.events : [];
+    }
+
+    async function syncFixturesFromFreeApi() {
+      const statusEl = document.getElementById("apiSyncStatus");
+      const leagueId = document.getElementById("apiLeagueIdInput").value.trim();
+      const season = document.getElementById("apiSeasonInput").value.trim();
+      const apiKey = document.getElementById("apiKeyInput").value.trim();
+
+      if (!leagueId) {
+        alert("Lütfen bir Lig ID gir.");
+        return;
+      }
+
+      try {
+        if (statusEl) statusEl.textContent = "Fikstür verisi ücretsiz API üzerinden çekiliyor...";
+        const events = await fetchTheSportsDbEvents(leagueId, season, apiKey, "fixtures");
+        if (!events.length) {
+          if (statusEl) statusEl.textContent = "Bu lig için yaklaşan fikstür bulunamadı. Sezon veya Lig ID kontrol et.";
+          return;
+        }
+
+        const league = getActiveLeague();
+        const existingKeys = new Set(
+          (league.matches || []).map(m => `${normalizeTeamForMatch(m.home)}__${normalizeTeamForMatch(m.away)}`)
+        );
+
+        let addedCount = 0;
+        events.forEach(ev => {
+          const home = String(ev.strHomeTeam || "").trim();
+          const away = String(ev.strAwayTeam || "").trim();
+          if (!home || !away) return;
+          const pairKey = `${normalizeTeamForMatch(home)}__${normalizeTeamForMatch(away)}`;
+          if (existingKeys.has(pairKey)) return;
+
+          existingKeys.add(pairKey);
+          league.matches.push({
+            id: "m_" + (ev.idEvent || (Date.now() + "_" + addedCount)),
+            home,
+            away,
+            result: ""
+          });
+          addedCount++;
+        });
+
+        await saveStateToCloud();
+        renderAll();
+        if (statusEl) {
+          statusEl.textContent = `${addedCount} yeni maç aktif lige eklendi (toplam ${events.length} API maçı tarandı).`;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `Senkron hatası: ${err.message || "Bağlantı sorunu"}`;
+      }
+    }
+
+    async function syncResultsFromFreeApi() {
+      const statusEl = document.getElementById("apiSyncStatus");
+      const leagueId = document.getElementById("apiLeagueIdInput").value.trim();
+      const season = document.getElementById("apiSeasonInput").value.trim();
+      const apiKey = document.getElementById("apiKeyInput").value.trim();
+
+      if (!leagueId) {
+        alert("Lütfen bir Lig ID gir.");
+        return;
+      }
+
+      try {
+        if (statusEl) statusEl.textContent = "Maç sonuçları ücretsiz API üzerinden kontrol ediliyor...";
+        const events = await fetchTheSportsDbEvents(leagueId, season, apiKey, "results");
+        const league = getActiveLeague();
+
+        const resultMap = new Map();
+        events.forEach(ev => {
+          const homeKey = normalizeTeamForMatch(ev.strHomeTeam);
+          const awayKey = normalizeTeamForMatch(ev.strAwayTeam);
+          if (!homeKey || !awayKey) return;
+          if (ev.intHomeScore === null || ev.intHomeScore === undefined || ev.intAwayScore === null || ev.intAwayScore === undefined) return;
+          if (String(ev.intHomeScore).trim() === "" || String(ev.intAwayScore).trim() === "") return;
+
+          const outcome = mapScoreToOutcome(ev.intHomeScore, ev.intAwayScore);
+          if (outcome) {
+            resultMap.set(`${homeKey}__${awayKey}`, outcome);
+          }
+        });
+
+        let updatedCount = 0;
+        (league.matches || []).forEach(m => {
+          const key = `${normalizeTeamForMatch(m.home)}__${normalizeTeamForMatch(m.away)}`;
+          const outcome = resultMap.get(key);
+          if (outcome && m.result !== outcome) {
+            m.result = outcome;
+            updatedCount++;
+          }
+        });
+
+        await saveStateToCloud();
+        renderAll();
+        if (statusEl) {
+          statusEl.textContent = `${updatedCount} maçın sonucu güncellendi (1/X/2). Eşleşmeyen maçları manuel kontrol edebilirsin.`;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = `Sonuç güncelleme hatası: ${err.message || "Bağlantı sorunu"}`;
+      }
     }
 
     loadStateFromCloud();
