@@ -1141,9 +1141,15 @@
       document.getElementById("syncStatus").textContent = msg;
     }
 
+    let isLoadingCloudState = false;
     async function loadStateFromCloud() {
+      if (isLoadingCloudState) return;
+      isLoadingCloudState = true;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/lig_durumu?id=eq.${STATE_ROW_ID}&select=state`, {
+          signal: controller.signal,
           headers: {
             "apikey": SUPABASE_ANON_KEY,
             "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
@@ -1160,7 +1166,11 @@
         }
       } catch (err) {
         console.error(err);
-        setStatus("Bulut bağlantısı kontrol edilemedi: " + err.message);
+        const msg = err && err.name === "AbortError" ? "Bağlantı zaman aşımına uğradı" : (err.message || err);
+        setStatus("Bulut bağlantısı kontrol edilemedi: " + msg);
+      } finally {
+        clearTimeout(timeoutId);
+        isLoadingCloudState = false;
       }
       renderAll();
     }
@@ -1279,11 +1289,8 @@
       const matchCount = (target.matches || []).length;
       const predCount = Object.keys(target.predictions || {}).length;
       const confirmed = confirm(
-        `"${target.title}" (${target.week}) ligi kalıcı olarak silinsin mi?
-
-` +
-        `• Maç sayısı: ${matchCount}
-` +
+        `"${target.title}" (${target.week}) ligi kalıcı olarak silinsin mi?\n\n` +
+        `• Maç sayısı: ${matchCount}\n` +
         `• Kilitli tahmin sayısı: ${predCount}`
       );
       if (!confirmed) return;
@@ -2233,9 +2240,9 @@
     }
 
     function getPickClass(val) {
-      if (val === "1") return " class="pick-1"";
-      if (val === "X") return " class="pick-X"";
-      if (val === "2") return " class="pick-2"";
+      if (val === "1") return ' class="pick-1"';
+      if (val === "X") return ' class="pick-X"';
+      if (val === "2") return ' class="pick-2"';
       return "";
     }
 
@@ -3651,7 +3658,7 @@
         .replace(/ş/g, "s")
         .replace(/ö/g, "o")
         .replace(/ç/g, "c")
-        .replace(/(sk|jk|fk|spor|fc|cf|a\.s\.|as|belediyespor|bld|afc|ssc|rsc|nk|gnk|kks)/g, "")
+        .replace(/\b(sk|jk|fk|spor|fc|cf|a\.s\.|as|belediyespor|bld|afc|ssc|rsc|nk|gnk|kks)\b/g, "")|.replace(/\b(sk|jk|fk|spor|fc|cf|a\.s\.|as|belediyespor|bld|afc|ssc|rsc|nk|gnk|kks)\b/g, "")
         .replace(/[^a-z0-9]/g, "")
         .trim();
     }
@@ -3697,9 +3704,7 @@
         return;
       }
 
-      const lines = raw.split(/
-?
-/).map(l => l.trim()).filter(Boolean);
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const pairs = [];
       lines.forEach(line => {
         const cleaned = line.replace(/^\d+[\).\-\s]+/, "").trim();
