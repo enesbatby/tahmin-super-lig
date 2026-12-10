@@ -890,12 +890,14 @@
         <input id="newLeagueNameInput" placeholder="Yeni lig adı (ör: Şampiyonlar Ligi Tahmin Ligi)" />
         <button class="new-league-btn" onclick="createNewLeague()">+ Yeni Lig Aç</button>
       </div>
-      <h3>Lig İsimlerini Düzenle</h3>
+      <h3>Lig Yönetimi (Ad Düzenle ve Sil)</h3>
       <div class="row">
         <select id="adminLeagueSelect" onchange="syncAdminLeagueTitleInput()"></select>
         <input id="leagueTitleInput" placeholder="Yeni lig adı (ör: Şampiyonlar Ligi Tahmin Ligi)" />
         <button onclick="saveLeagueTitle()">Lig Adını Güncelle</button>
+        <button class="danger" onclick="deleteSelectedLeague()">🗑️ Seçili Ligi Sil</button>
       </div>
+      <div id="adminLeaguesList" style="margin-bottom:10px;"></div>
       <h3>Hafta Adı</h3>
       <div class="row">
         <input id="weekInput" placeholder="Hafta adı (ör: 15. Hafta)" />
@@ -1260,6 +1262,104 @@
       await saveStateToCloud();
       renderAll();
       alert(`"${cleanName}" açıldı. Bu lig için maç ekleyebilirsin.`);
+    }
+
+    async function deleteLeagueById(leagueId) {
+      if (!isAdminPanelOpen()) {
+        alert("Lig silme yetkisi yalnızca yönetici panelindedir.");
+        return;
+      }
+      if (!Array.isArray(rootState.leagues) || rootState.leagues.length <= 1) {
+        alert("En az 1 lig sistemde kalmalıdır; son lig silinemez.");
+        return;
+      }
+      const target = rootState.leagues.find(l => l.id === leagueId);
+      if (!target) return;
+
+      const matchCount = (target.matches || []).length;
+      const predCount = Object.keys(target.predictions || {}).length;
+      const confirmed = confirm(
+        `"${target.title}" (${target.week}) ligi kalıcı olarak silinsin mi?
+
+` +
+        `• Maç sayısı: ${matchCount}
+` +
+        `• Kilitli tahmin sayısı: ${predCount}`
+      );
+      if (!confirmed) return;
+
+      const wasActive = rootState.activeLeagueId === target.id;
+      rootState.leagues = rootState.leagues.filter(l => l.id !== target.id);
+
+      if (selectedCompletedLeagueId === target.id) {
+        selectedCompletedLeagueId = "";
+      }
+
+      if (wasActive) {
+        rootState.activeLeagueId = rootState.leagues[0].id;
+        draftPicks = {};
+        lockConfirmed = false;
+        simResults = {};
+        simPresetPlayerName = "";
+        simIsCustomEdited = false;
+        isScenarioSimOpen = false;
+        if (currentPlayer) {
+          const nextActive = getActiveLeague();
+          const existing = nextActive.predictions[currentPlayer];
+          draftPicks = existing ? { ...existing } : {};
+        }
+      }
+
+      await saveStateToCloud();
+      renderAll();
+      alert(`"${target.title}" ligi silindi.`);
+    }
+
+    async function deleteSelectedLeague() {
+      const sel = document.getElementById("adminLeagueSelect");
+      const targetId = sel ? sel.value : "";
+      if (!targetId) {
+        alert("Lütfen silmek istediğin ligi seç.");
+        return;
+      }
+      await deleteLeagueById(targetId);
+    }
+
+    function renderAdminLeaguesList() {
+      const box = document.getElementById("adminLeaguesList");
+      if (!box) return;
+
+      const canDeleteAny = rootState.leagues.length > 1;
+      box.innerHTML = rootState.leagues.map(lg => {
+        const isCurrentActive = lg.id === rootState.activeLeagueId;
+        const mCount = (lg.matches || []).length;
+        const pCount = Object.keys(lg.predictions || {}).length;
+        const badges = [
+          isCurrentActive ? `<span class="badge badge-ok">Aktif Lig</span>` : "",
+          lg.completed ? `<span class="badge badge-done">Tamamlandı</span>` : `<span class="badge badge-wait">Devam Ediyor</span>`,
+          `<span class="badge">${mCount} maç · ${pCount} tahmin</span>`
+        ].filter(Boolean).join(" ");
+
+        return `
+          <div class="match-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong>${escapeHtml(lg.title)}</strong>
+              <span class="status" style="margin:0;">(${escapeHtml(lg.week)})</span>
+              ${badges}
+            </div>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              ${!isCurrentActive ? `<button type="button" class="secondary" style="padding:6px 10px; font-size:12px;" onclick="switchLeague('${escapeHtml(lg.id)}')">Aktif Yap</button>` : ""}
+              <button
+                type="button"
+                class="small-danger"
+                ${canDeleteAny ? "" : "disabled"}
+                title="${canDeleteAny ? "Bu ligi sil" : "Son lig silinemez"}"
+                onclick="deleteLeagueById('${escapeHtml(lg.id)}')"
+              >Sil</button>
+            </div>
+          </div>
+        `;
+      }).join("");
     }
 
     function downloadBackupJson() {
@@ -2091,6 +2191,7 @@
       }
 
       renderGroupSection();
+      renderAdminLeaguesList();
       renderAdminPlayers();
       renderAdminMatches();
       renderOverallStandings();
@@ -2132,9 +2233,9 @@
     }
 
     function getPickClass(val) {
-      if (val === "1") return " class=\"pick-1\"";
-      if (val === "X") return " class=\"pick-X\"";
-      if (val === "2") return " class=\"pick-2\"";
+      if (val === "1") return " class="pick-1"";
+      if (val === "X") return " class="pick-X"";
+      if (val === "2") return " class="pick-2"";
       return "";
     }
 
@@ -3310,7 +3411,7 @@
         </html>
       `;
 
-      const blob = new Blob(["\ufeff" + excelHtml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+      const blob = new Blob(["﻿" + excelHtml], { type: "application/vnd.ms-excel;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       const safeName = `${league.title}_${league.week}`.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ_-]+/g, "_");
@@ -3433,6 +3534,7 @@
         return;
       }
       isAdminAuthenticated = true;
+      renderAdminLeaguesList();
       renderAdminPlayers();
       renderLeagueComments();
       document.getElementById("adminCard").classList.remove("hidden");
@@ -3549,7 +3651,7 @@
         .replace(/ş/g, "s")
         .replace(/ö/g, "o")
         .replace(/ç/g, "c")
-        .replace(/\b(sk|jk|fk|spor|fc|cf|a\.s\.|as|belediyespor|bld|afc|ssc|rsc|nk|gnk|kks)\b/g, "")
+        .replace(/(sk|jk|fk|spor|fc|cf|a\.s\.|as|belediyespor|bld|afc|ssc|rsc|nk|gnk|kks)/g, "")
         .replace(/[^a-z0-9]/g, "")
         .trim();
     }
@@ -3595,7 +3697,9 @@
         return;
       }
 
-      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const lines = raw.split(/
+?
+/).map(l => l.trim()).filter(Boolean);
       const pairs = [];
       lines.forEach(line => {
         const cleaned = line.replace(/^\d+[\).\-\s]+/, "").trim();
